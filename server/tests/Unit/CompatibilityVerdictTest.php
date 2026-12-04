@@ -26,7 +26,7 @@ test('a release made only for an older Fleetbase is not available', function () 
 });
 
 test('hosting, a missing release or a missing registration make it unavailable whatever the versions', function () {
-    foreach (['hosting', 'no_release', 'not_registered', 'needs_console_build'] as $code) {
+    foreach (['hosting', 'no_release', 'not_registered', 'needs_console_build', 'not_on_cloud', 'not_shipped'] as $code) {
         expect(ServiceCatalog::compatibility($code, [], ['api' => '2.0.4']))->toMatchArray(['verdict' => 'unavailable', 'reason' => $code]);
     }
 

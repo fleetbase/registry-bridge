@@ -36,6 +36,14 @@ export function isVerified(extension = {}) {
     return extension?.meta?.publisher?.is_verified === true;
 }
 
+/**
+ * Which words an unavailable listing gets: `not_on_cloud` when Fleetbase Cloud has not added the extension
+ * yet, else the general `unavailable`.
+ */
+export function unavailableKey(extension = {}) {
+    return extension?.meta?.install_blocked_code === 'not_on_cloud' ? 'not_on_cloud' : 'unavailable';
+}
+
 /** The plain compatibility verdict code: `ready`, `needs_update`, `unavailable`, or null when the API sent none. */
 export function verdictOf(extension = {}) {
     const verdict = extension?.meta?.compatibility?.verdict;

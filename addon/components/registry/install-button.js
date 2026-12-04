@@ -5,7 +5,7 @@ import { htmlSafe } from '@ember/template';
 import { guidFor } from '@ember/object/internals';
 import formatCurrency from '@fleetbase/ember-ui/utils/format-currency';
 import { PERMISSIONS } from '../../utils/extension-state';
-import { buttonState, openExtensionPage } from '../../utils/store-model';
+import { buttonState, openExtensionPage, unavailableKey } from '../../utils/store-model';
 import locateExtension from '../../utils/extension-location';
 
 /**
@@ -61,6 +61,8 @@ export default class RegistryInstallButtonComponent extends Component {
                 return this.size === 'sm' ? formatCurrency(state.price.amount, state.price.currency) : t('buy', { price: formatCurrency(state.price.amount, state.price.currency) });
             case 'get':
                 return this.size === 'sm' || !state.price?.free ? t('get') : t('get-free');
+            case 'unavailable':
+                return t(unavailableKey(this.args.extension));
             default:
                 return t(state.kind);
         }
@@ -69,7 +71,10 @@ export default class RegistryInstallButtonComponent extends Component {
     /** Why the button is disabled, for its tooltip and screen readers. */
     get hint() {
         const kind = this.state.kind;
-        return ['blocked', 'unavailable', 'registration', 'unauthorized'].includes(kind) ? this.intl.t(`registry-bridge.store.button.hint.${kind}`) : null;
+        if (!['blocked', 'unavailable', 'registration', 'unauthorized'].includes(kind)) {
+            return null;
+        }
+        return this.intl.t(`registry-bridge.store.button.hint.${kind === 'unavailable' ? unavailableKey(this.args.extension) : kind}`);
     }
 
     @action run(event) {

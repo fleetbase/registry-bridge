@@ -113,6 +113,7 @@ registry-bridge:
     view-details: عرض التفاصيل
     install: تثبيت
     unavailable: غير متاحة هنا
+    not-on-cloud: "ليست على Cloud بعد"
   purchase:
     title: "شراء {name}"
     your-organization: مؤسستك في السجل
@@ -203,7 +204,8 @@ registry-bridge:
     verdicts:
       ready: جاهز للتثبيت
       needs_update: يحتاج إلى تحديث Fleetbase أولًا
-      unavailable: غير متاح لإعدادك
+      unavailable: "غير متاح هنا"
+      not_on_cloud: "ليست على Fleetbase Cloud بعد"
     reasons:
       ok: يعمل مع إصدار Fleetbase الذي تستخدمه.
       core_too_old: تتطلب هذه الإضافة إصدارًا أحدث من Fleetbase. اطلب من المسؤول تحديث Fleetbase، ثم ثبّتها.
@@ -215,6 +217,8 @@ registry-bridge:
       no_release: لا يوجد إصدار من هذه الإضافة لتثبيته بعد.
       not_registered: اربط Fleetbase هذا بسجل الإضافات لتتمكن من تثبيت الإضافات.
       needs_console_build: "تحتاج هذه الإضافة إلى إعادة بناء وحدة التحكم، وهذا لا يمكن لـ Fleetbase هذا القيام به تلقائياً. اسأل مسؤول Fleetbase لديك."
+      not_on_cloud: "لم تُضف هذه الإضافة إلى Fleetbase Cloud بعد."
+      not_shipped: "هذه الإضافة غير مضمّنة في تثبيت Fleetbase هذا. اطلب من مسؤول Fleetbase لديك إضافتها."
       default-ready: يعمل مع Fleetbase لديك.
       default-needs_update: يحتاج Fleetbase إلى تحديث قبل تثبيت هذه الإضافة.
       default-unavailable: لا يمكن تثبيت هذه الإضافة على Fleetbase هذا.
@@ -235,11 +239,13 @@ registry-bridge:
       update: تحديث
       blocked: لا يمكن التثبيت بعد
       unavailable: غير متاح
+      not_on_cloud: "ليست على Cloud بعد"
       registration: غير متصل
       unauthorized: اطلب من المسؤول
       hint:
         blocked: تحتاج هذه الإضافة إلى إصدار أحدث من Fleetbase. اطلب من مسؤول Fleetbase تحديثه.
-        unavailable: هذه الإضافة غير متاحة لإعدادك.
+        unavailable: "هذه الإضافة غير متاحة هنا."
+        not_on_cloud: "لم تُضف هذه الإضافة إلى Fleetbase Cloud بعد."
         registration: اربط Fleetbase هذا بسجل الإضافات أولاً.
         unauthorized: لا يسمح دورك بتثبيت الإضافات. اطلب من المسؤول.
     verdict:
@@ -249,11 +255,13 @@ registry-bridge:
       inline:
         ready: يعمل مع Fleetbase لديك
         needs_update: يحتاج إلى تحديث Fleetbase
-        unavailable: غير متاح لإعدادك
+        unavailable: "غير متاح هنا"
+        not_on_cloud: "ليست على Fleetbase Cloud بعد"
       short:
         ready: يعمل لديك
         needs_update: يحتاج إلى تحديث
         unavailable: غير متاح
+        not_on_cloud: "ليست على Cloud بعد"
     nav:
       label: الإضافات
       discover: اكتشف

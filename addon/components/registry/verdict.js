@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { inject as service } from '@ember/service';
 import compatibilityVerdict from '../../utils/compatibility';
-import { verdictOf } from '../../utils/store-model';
+import { unavailableKey, verdictOf } from '../../utils/store-model';
 
 const ICONS = { ready: 'check', needs_update: 'circle-exclamation', unavailable: 'circle-xmark' };
 
@@ -49,7 +49,8 @@ export default class RegistryVerdictComponent extends Component {
     }
 
     get text() {
-        return this.intl.t(`registry-bridge.store.verdict.${this.variant === 'short' ? 'short' : 'inline'}.${this.verdict}`);
+        const key = this.verdict === 'unavailable' ? unavailableKey(this.args.extension) : this.verdict;
+        return this.intl.t(`registry-bridge.store.verdict.${this.variant === 'short' ? 'short' : 'inline'}.${key}`);
     }
 
     get detail() {

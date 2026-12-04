@@ -11,7 +11,7 @@
 export const CARD_STATES = ['free', 'paid', 'on-sale', 'installed', 'update', 'purchased', 'unavailable'];
 
 /** Install blocks that mean "not on this instance" rather than "not yet": the card says so. */
-export const UNAVAILABLE_CODES = ['hosting', 'no_release', 'needs_console_build'];
+export const UNAVAILABLE_CODES = ['hosting', 'no_release', 'needs_console_build', 'not_on_cloud', 'not_shipped'];
 
 export const CTA = {
     INSTALL: 'install',
@@ -130,7 +130,11 @@ export function cardModel(extension = {}) {
                     : { kind: 'install', label: label('card.install'), type: 'primary', permission: PERMISSIONS.install };
             break;
         case 'unavailable':
-            badges.push({ label: label('card.unavailable'), status: 'warning', help: unavailableReason(extension) });
+            badges.push({
+                label: label(get(extension, 'meta.install_blocked_code') === 'not_on_cloud' ? 'card.not-on-cloud' : 'card.unavailable'),
+                status: 'warning',
+                help: unavailableReason(extension),
+            });
             break;
     }
 

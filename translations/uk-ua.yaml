@@ -113,6 +113,7 @@ registry-bridge:
     view-details: Докладніше
     install: Встановити
     unavailable: Тут недоступне
+    not-on-cloud: "Ще немає в Cloud"
   purchase:
     title: "Придбати {name}"
     your-organization: вашої організації в реєстрі
@@ -203,7 +204,8 @@ registry-bridge:
     verdicts:
       ready: Готово до встановлення
       needs_update: Спершу потрібно оновити Fleetbase
-      unavailable: Недоступно для вашої конфігурації
+      unavailable: "Тут недоступно"
+      not_on_cloud: "Ще немає у Fleetbase Cloud"
     reasons:
       ok: Працює з вашою версією Fleetbase.
       core_too_old: Для цього розширення потрібна новіша версія Fleetbase. Попросіть адміністратора оновити Fleetbase, а потім встановіть його.
@@ -215,6 +217,8 @@ registry-bridge:
       no_release: Для цього розширення ще немає версії для встановлення.
       not_registered: Підключіть цей Fleetbase до реєстру розширень, щоб встановлювати розширення.
       needs_console_build: "Для цього розширення потрібно перезібрати консоль, а цей Fleetbase не може зробити це сам. Зверніться до адміністратора Fleetbase."
+      not_on_cloud: "Це розширення ще не додано до Fleetbase Cloud."
+      not_shipped: "Це розширення не входить до цієї інсталяції Fleetbase. Попросіть адміністратора Fleetbase додати його."
       default-ready: Працює з вашим Fleetbase.
       default-needs_update: Перед встановленням цього розширення Fleetbase потрібно оновити.
       default-unavailable: Це розширення не можна встановити на цей Fleetbase.
@@ -235,11 +239,13 @@ registry-bridge:
       update: Оновити
       blocked: Поки не можна встановити
       unavailable: Недоступно
+      not_on_cloud: "Ще немає в Cloud"
       registration: Не підключено
       unauthorized: Зверніться до адміністратора
       hint:
         blocked: Потрібна новіша версія Fleetbase. Попросіть адміністратора Fleetbase оновити її.
-        unavailable: Це розширення недоступне для вашого налаштування.
+        unavailable: "Це розширення тут недоступне."
+        not_on_cloud: "Це розширення ще не додано до Fleetbase Cloud."
         registration: Спершу підключіть цей Fleetbase до реєстру розширень.
         unauthorized: Ваша роль не дозволяє встановлювати розширення. Зверніться до адміністратора.
     verdict:
@@ -249,11 +255,13 @@ registry-bridge:
       inline:
         ready: Працює з вашим Fleetbase
         needs_update: Потрібне оновлення Fleetbase
-        unavailable: Недоступно для вашого налаштування
+        unavailable: "Тут недоступно"
+        not_on_cloud: "Ще немає у Fleetbase Cloud"
       short:
         ready: Працює у вас
         needs_update: Потрібне оновлення
         unavailable: Недоступно
+        not_on_cloud: "Ще немає в Cloud"
     nav:
       label: Розширення
       discover: Огляд
