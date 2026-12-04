@@ -54,6 +54,13 @@ class RegistryClient
 
     public const CATALOG_CATEGORIES_PATH = 'v1/catalog/categories';
 
+    /**
+     * Query that adds the private listings this caller may see to the catalog list. The service leaves private
+     * listings out of the list, search and counts for everyone (they are not for discovery), so Discover never
+     * sends this; the joins that resolve what is installed, licensed or named by package do.
+     */
+    public const WITH_PRIVATE = ['private' => 1];
+
     public const INSTANCE_REGISTER_PATH = 'v1/instances/register';
 
     /** The cloud console's API registers itself here, signed with the platform secret. */
@@ -810,8 +817,13 @@ class RegistryClient
     {
         ksort($query);
 
-        // Instance state differs per company on the cloud instance; the public catalog does not
-        $company = str_starts_with($path, 'v1/instances/') ? ($this->company() ?? '') : '';
+        // Instance state differs per company on the cloud instance, and so does a catalog answer that can hold a
+        // private listing (one listing by slug, its releases, a list asked with `private`): the service answers
+        // those for the company named in the request. The public list and the categories are the same for all.
+        $perCompany = str_starts_with($path, 'v1/instances/')
+            || str_starts_with($path, static::CATALOG_EXTENSIONS_PATH . '/')
+            || isset($query['private']);
+        $company    = $perCompany ? ($this->company() ?? '') : '';
 
         return static::CACHE_PREFIX . ':' . md5($this->host . '|' . ($this->token ?? '') . '|' . $company . '|' . $path . '|' . json_encode($query));
     }

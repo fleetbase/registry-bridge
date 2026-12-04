@@ -63,7 +63,7 @@ It is included with Fleetbase Cloud and with self-hosted Fleetbase. Version 0.3 
 ### Paid and private extensions
 
 - Paid extensions are bought through Stripe Checkout, hosted by the Registry Service. The console starts the checkout and waits for the licence.
-- Private extensions appear only for organizations that hold an access grant or a licence.
+- Private extensions are not listed in Discover or search. An organization that holds an access grant or a licence opens one by its link, and it then shows under Installed.
 - The service checks the licence again when an install starts.
 
 ### Administration

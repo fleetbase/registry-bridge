@@ -44,6 +44,14 @@ export default class RegistryContextService extends Service {
         return this.context.instance_kind ?? 'self_hosted';
     }
 
+    /**
+     * Fleetbase Cloud: whoever runs the platform keeps it and its extensions working together, so a company
+     * there has no "my Fleetbase" to match extensions against.
+     */
+    get isCloud() {
+        return this.instanceKind === 'cloud';
+    }
+
     /** The cutover freeze: installing, updating, uninstalling and buying are paused (`registry:maintenance on`). */
     get inMaintenance() {
         return this.context.maintenance?.enabled === true;

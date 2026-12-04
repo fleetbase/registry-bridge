@@ -1,4 +1,5 @@
 import Component from '@glimmer/component';
+import { inject as service } from '@ember/service';
 import { action } from '@ember/object';
 import { guidFor } from '@ember/object/internals';
 
@@ -7,9 +8,10 @@ import { guidFor } from '@ember/object/internals';
  * Explore (or category) controller.
  *
  * @argument {Object} catalog
- * @argument {Boolean} [showCompatible] default true
+ * @argument {Boolean} [showCompatible] default true; never shown on Fleetbase Cloud
  */
 export default class RegistryResultsToolbarComponent extends Component {
+    @service registryContext;
     sortId = `${guidFor(this)}-sort`;
 
     get sort() {
@@ -17,7 +19,7 @@ export default class RegistryResultsToolbarComponent extends Component {
     }
 
     get showCompatible() {
-        return this.args.showCompatible !== false;
+        return this.args.showCompatible !== false && !this.registryContext.isCloud;
     }
 
     @action changeSort(event) {

@@ -620,6 +620,7 @@ body[data-theme='dark'] {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
     padding: 14px;
     border: 1px solid var(--rb-line);
     border-radius: 12px;
@@ -669,9 +670,19 @@ body[data-theme='dark'] {
     align-items: center;
     gap: 8px;
     margin-top: auto;
+    min-width: 0;
+}
+
+/* A long category gives way to the button: it shortens with an ellipsis instead of pushing the button out of the card. */
+.rb-tile-foot .rb-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .rb-tile-foot .rb-install-btn {
+    flex: none;
     margin-left: auto;
 }
 

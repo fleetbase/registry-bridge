@@ -228,7 +228,7 @@ class ServiceCatalog
             return null;
         }
 
-        $listing = static::findListingByPackage($client->allCatalogExtensions(), $package);
+        $listing = static::findListingByPackage($client->allCatalogExtensions(RegistryClient::WITH_PRIVATE), $package);
         if ($listing === null && !str_contains($package, '/')) {
             $listing = $client->catalogExtension($package);
         }
@@ -1079,14 +1079,15 @@ class ServiceCatalog
     }
 
     /**
-     * Catalog listings or none when the service is unreachable, for joins that can degrade to references.
+     * Catalog listings or none when the service is unreachable, for joins that can degrade to references. With the
+     * private listings this instance (on the cloud: this company) may see, which Discover never lists.
      *
      * @return array<int, array<string, mixed>>
      */
     protected static function safeCatalog(RegistryClient $client): array
     {
         try {
-            return $client->allCatalogExtensions();
+            return $client->allCatalogExtensions(RegistryClient::WITH_PRIVATE);
         } catch (RegistryException $e) {
             return [];
         }
