@@ -80,6 +80,23 @@ test('instance state is cached per company, the public catalog once for all', fu
         ->and($this->service->requestsTo('GET', 'v1/catalog/extensions'))->toHaveCount(1);
 });
 
+test('a catalog answer that can hold a private listing is cached per company', function () {
+    $this->service->on('GET', 'v1/catalog/extensions', 'catalog-extensions')
+        ->on('GET', 'v1/catalog/extensions/registry-demo-pro', 'catalog-extension');
+    $client = RegistryClient::fromConfig(cloudConfig());
+
+    foreach ([ACME, GLOBEX, ACME] as $company) {
+        $client->forCompany($company)->catalogExtension('registry-demo-pro');
+        $client->forCompany($company)->catalogExtensions(RegistryClient::WITH_PRIVATE);
+    }
+
+    $lists = $this->service->requestsTo('GET', 'v1/catalog/extensions');
+    expect($this->service->requestsTo('GET', 'v1/catalog/extensions/registry-demo-pro'))->toHaveCount(2)
+        ->and($lists)->toHaveCount(2)
+        ->and($lists[0]->url())->toContain('private=1')
+        ->and(array_map(fn ($r) => $r->header('X-Registry-Tenant')[0] ?? null, $lists))->toBe([ACME, GLOBEX]);
+});
+
 test('install reports on the cloud instance are for the installing company, and every uninstall releases its seat', function () {
     $this->service->on('POST', 'v1/instances/me/installs', 'instances-installs-installed')
         ->on('DELETE', 'v1/instances/me/installs/ext_hello', 'instances-installs-uninstall');

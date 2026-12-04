@@ -1,12 +1,14 @@
 <aside class="rb-rail" data-test-catalog-rail aria-label={{t "registry-bridge.store.discover.categories"}}>
-    <div class="rb-rail-section">
-        <span class="rb-rail-label">{{t "registry-bridge.store.rail.show"}}</span>
-        <label class="rb-switch">
-            <input type="checkbox" checked={{if @catalog.compatible true false}} {{on "change" @catalog.toggleCompatible}} data-test-filter-compatible />
-            <span class="rb-switch-track" aria-hidden="true"></span>
-            {{t "registry-bridge.store.filters.compatible-long"}}
-        </label>
-    </div>
+    {{#if this.showCompatible}}
+        <div class="rb-rail-section">
+            <span class="rb-rail-label">{{t "registry-bridge.store.rail.show"}}</span>
+            <label class="rb-switch">
+                <input type="checkbox" checked={{if @catalog.compatible true false}} {{on "change" @catalog.toggleCompatible}} data-test-filter-compatible />
+                <span class="rb-switch-track" aria-hidden="true"></span>
+                {{t "registry-bridge.store.filters.compatible-long"}}
+            </label>
+        </div>
+    {{/if}}
     <fieldset class="rb-rail-section">
         <legend class="rb-rail-label">{{t "registry-bridge.store.rail.price"}}</legend>
         <label class="rb-radio"><input type="radio" name="rb-price" checked={{not @catalog.pricing}} {{on "change" (fn @catalog.setPricing null)}} />{{t

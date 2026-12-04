@@ -1,32 +1,20 @@
-> v0.4.0 ~ "Images that ship their extensions load them from the registry"
+> v0.4.1 ~ "Private listings stay out of Discover, and tidier cards"
 
 ---
 ## Highlights
 
-- **`php artisan registry:fetch-engines`: the console half of an extension, without a console rebuild, on an image that ships its extensions.** With `REGISTRY_PREINSTALLED_EXTENSIONS=true` (Fleetbase Cloud) nothing is installed at runtime, so until now an extension had to be added twice: its server package to the API image and its engine to the console's `package.json`. The command removes the second step. After the image's Composer install it:
+- **Private extensions are not for discovery.** The Registry Service now leaves private listings out of its list, search, publisher pages and category counts for every caller. The bridge follows: Discover asks for the public list only, and the lookups that resolve what is installed, licensed or named by a package ask for the private listings this instance may see (`private=1`). So Installed, Purchased, updates and installs by package name keep working for a private extension, and nobody browses into one.
 
-  - takes every package `api/extensions/composer.json` requires, at the version in its lock file;
-  - asks the registry for that release and downloads its ready-built console files;
-  - checks them (the release's sha256 and the file list in its manifest) and unpacks them into the runtime engines folder.
+- **On Fleetbase Cloud, a company sees its own private listings only.** The service answers a catalog request from the cloud instance for the company named in it, so the bridge now keeps those answers apart: one listing by slug, its releases and the lists that ask for private listings are cached per company. The public list and the categories are still cached once for everyone.
 
-  The API then lists them at `GET ~registry/v1/engines/runtime` and serves the files, and the console loads them at boot. Adding or upgrading an extension on such an image is one line in `api/extensions` and a new API image; the console image stays stock.
+- **A long category no longer pushes the button out of a card.** In the Discover grid a category such as "Collaboration and Communication Tools" pushed the install button over the edge of its card and onto the next one. The category now shortens with an ellipsis (the full name is its tooltip) and the button keeps its place.
 
-  It needs no database, so it can run in the image build. Free public extensions need no token; private and paid ones need `REGISTRY_INSTANCE_TOKEN` (or run the command at start). A release with no ready-built console files is reported and skipped, or fails the run with `--strict`.
-
-- **Runtime engines are per organization on such an image.** Each entry in the runtime manifest carries `scope: "organization"` when `REGISTRY_PREINSTALLED_EXTENSIONS=true`: the image has the engine for everyone, and an organization's install record decides who gets it. This needs `@fleetbase/ember-core` 0.4.1 in the console; an older console sets the engine up for every organization.
-
-- **Preinstalled images say what they carry** (0.3.2): the catalog no longer asks for a console rebuild there, and an extension the image lacks reads "Not on Fleetbase Cloud yet".
+- **No "Only what works with my Fleetbase" on Fleetbase Cloud.** The filter is for someone who runs their own Fleetbase and wants what its version can take. A company on the cloud does not run the platform, so the switch is gone there, in the rail and above result lists. Self-hosted consoles keep it.
 
 ---
 ## Upgrading
 
-No changes needed for an instance that installs at runtime.
-
-For an image that ships its extensions:
-
-1. Add each extension's server package to `api/extensions/composer.json`.
-2. Run `php artisan registry:fetch-engines` after the Composer install in the image build (or at start).
-3. Take the engines out of the console's `package.json` once they load at runtime. An engine the console was built with keeps winning over its runtime copy.
+No changes needed. With a Registry Service that still lists private extensions to their owner, the bridge behaves as before until the service is updated.
 
 ---
 ## Need help?

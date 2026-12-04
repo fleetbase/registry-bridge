@@ -19,7 +19,7 @@
     {{/if}}
     <div class="rb-tile-foot">
         {{#if this.category}}
-            <span class="rb-chip">{{this.category}}</span>
+            <span class="rb-chip" title={{this.category}}>{{this.category}}</span>
         {{/if}}
         <Registry::InstallButton @extension={{this.extension}} @progress={{@progress}} @size="sm" @onAction={{@onAction}} @onOpen={{@onOpen}} class="rb-above" />
     </div>
