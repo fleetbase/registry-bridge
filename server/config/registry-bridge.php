@@ -89,6 +89,8 @@ return [
             // Default: <console>/dist/host-modules.json and <console>/node_modules/@fleetbase/ember-core/bin/check-engine-compat.js.
             // The console's host-modules.json, which prebuilt engines are checked against: a path, or a URL where the
             // console serves it (e.g. http://console:4200/host-modules.json in Docker), fetched and kept for 5 minutes.
+            // The console's extensions.json (the engines it loads, for `compat.extensions`) is read from the same
+            // folder or URL base.
             'host_modules' => env('REGISTRY_HOST_MODULES_PATH'),
             'script' => env('REGISTRY_ENGINE_COMPAT_SCRIPT'),
         ],

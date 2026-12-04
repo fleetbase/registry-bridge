@@ -182,9 +182,11 @@ A release can carry its console engine prebuilt. The installer checks it against
 | --- | --- | --- |
 | `REGISTRY_RUNTIME_ENGINES_BASE_URL` | none | Unset: the API serves the engine files at `~registry/v1/engines/files`, so the console needs no access to the folder. Set (for example `/engines-dist/`) when the console serves the folder itself. |
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
-| `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. |
+| `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. The API also reads `extensions.json` from the same folder or URL base: see below. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
 | `REGISTRY_RUNTIME_ENGINES_CONFIG` | none | Settings this instance gives its runtime engines: a JSON object keyed by engine package. See [Settings for a runtime engine](#settings-for-a-runtime-engine). |
+
+A listing can need other extensions (`compat.extensions`, such as Fleet-Ops 0.6 or later). To check that, the API has to know which engines the console loads and in which versions. `host-modules.json` does not say: its `versions` are the console's shared modules (`@fleetbase/ember-ui`, `@fleetbase/ember-core`, `ember-source` and the like). The list is in `extensions.json`, which every console build writes next to it (`[{name, version, route}]`), so the API reads `extensions.json` from where `host-modules.json` is: the same folder, or the same URL base (`http://console:4200/extensions.json` in the stock Docker setup), fetched and kept for 5 minutes like `host-modules.json`. With the console's files on the same host, its `package.json` also names the engines, without versions. When the API can read neither, it does not know the console's engines and holds no `compat.extensions` requirement against the instance; it never treats an engine it could not look up as missing.
 
 ### Images that ship their extensions
 

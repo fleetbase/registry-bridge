@@ -64,8 +64,9 @@ export default class ExtensionController extends Controller {
         return this.extension?.meta?.latest_release?.notes ?? null;
     }
 
+    /** The listing's releases. `meta.versions` is where an API from before the `versions` attribute put them. */
     get versions() {
-        const versions = this.extension?.meta?.versions;
+        const versions = this.extension?.versions ?? this.extension?.meta?.versions;
         return Array.isArray(versions) ? versions.slice(0, 10) : [];
     }
 

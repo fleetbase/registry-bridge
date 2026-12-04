@@ -78,7 +78,7 @@ test('extensions are not held against an instance whose console state is unknown
         ->and(ServiceCatalog::compatibility('hosting', $compat, ['extensions' => []])['reason'])->toBe('hosting');
 });
 
-test('installed extensions come from host-modules.json versions, built-in engines and local installs', function () {
+test('installed extensions come from the console\'s engines, its package.json and local installs', function () {
     expect(ServiceCatalog::installedExtensions(null))->toBeNull()
         ->and(ServiceCatalog::installedExtensions(['host_versions' => null, 'built_in' => []]))->toBeNull()
         ->and(ServiceCatalog::installedExtensions(
@@ -90,6 +90,51 @@ test('installed extensions come from host-modules.json versions, built-in engine
             '@acme/route-tools-engine'     => null,
             '@fleetbase/ember-ui'          => '0.4.6',
         ]);
+
+    // extensions.json gives the engines their versions; one it lists without a version is there all the same.
+    expect(ServiceCatalog::installedExtensions(
+        ['host_versions' => null, 'built_in' => ['@fleetbase/fleetops-engine', '@fleetbase/storefront-engine'], 'engines' => ['@fleetbase/fleetops-engine' => '0.6.42', '@fleetbase/storefront-engine' => null, '@fleetbase/iam-engine' => '0.1.13']],
+        ['@acme/route-tools-engine']
+    ))->toBe([
+        '@fleetbase/fleetops-engine'   => '0.6.42',
+        '@fleetbase/storefront-engine' => null,
+        '@acme/route-tools-engine'     => null,
+        '@fleetbase/iam-engine'        => '0.1.13',
+    ]);
+});
+
+test('a console that names no engines leaves them unknown, not missing', function () {
+    // The stock Docker setup before extensions.json was read: host-modules.json fetched from the console, no console
+    // package.json in the API container. `versions` there are shared modules, never engines.
+    $docker = ['host_versions' => ['@fleetbase/ember-ui' => '0.5.1', '@fleetbase/ember-core' => '0.4.2', 'ember-source' => '5.4.1'], 'built_in' => [], 'engines' => null];
+
+    expect(ServiceCatalog::installedExtensions($docker))->toBeNull()
+        ->and(ServiceCatalog::installedExtensions($docker, ['@acme/route-tools-engine']))->toBeNull()
+        ->and(ServiceCatalog::installedExtensions(array_diff_key($docker, ['engines' => null])))->toBeNull();
+
+    $compat  = ['console' => '>=0.9.0', 'extensions' => ['@fleetbase/fleetops-engine' => '>=0.6.0']];
+    $verdict = ServiceCatalog::compatibility(null, $compat, ['console' => '0.9.2', 'extensions' => ServiceCatalog::installedExtensions($docker)]);
+    expect($verdict)->toMatchArray(['verdict' => 'ready', 'reason' => 'ok', 'missing' => []])
+        ->and($verdict['requires']['extensions'][0])->toMatchArray(['fit' => 'unknown', 'installed' => null]);
+
+    // So a listing that only needs a newer Fleetbase says that, instead of "not available here".
+    expect(ServiceCatalog::compatibility(null, ['console' => '>=0.10.0'] + $compat, ['console' => '0.9.2', 'extensions' => ServiceCatalog::installedExtensions($docker)]))
+        ->toMatchArray(['verdict' => 'needs_update', 'reason' => 'console_too_old']);
+
+    // A console that does list its engines, and has none or not this one: missing is then a fact.
+    foreach ([[], ['@fleetbase/iam-engine' => '0.1.13']] as $engines) {
+        expect(ServiceCatalog::compatibility(null, $compat, ['console' => '0.9.2', 'extensions' => ServiceCatalog::installedExtensions([...$docker, 'engines' => $engines])]))
+            ->toMatchArray(['verdict' => 'unavailable', 'reason' => 'missing_extension']);
+    }
+});
+
+test('the engines in a console\'s extensions.json, by package name', function () {
+    expect(ServiceCatalog::consoleEngines([['name' => '@fleetbase/fleetops-engine', 'version' => '0.6.42', 'route' => 'fleet-ops'], ['name' => '@acme/a-engine'], ['version' => '1.0.0'], 'junk']))
+        ->toBe(['@fleetbase/fleetops-engine' => '0.6.42', '@acme/a-engine' => null])
+        ->and(ServiceCatalog::consoleEngines([]))->toBe([])
+        ->and(ServiceCatalog::consoleEngines(null))->toBeNull()
+        // Not the list extensions.json holds (host-modules.json by mistake, say).
+        ->and(ServiceCatalog::consoleEngines(['versions' => ['@fleetbase/ember-ui' => '0.5.1']]))->toBeNull();
 });
 
 test('other extensions are named for people', function () {

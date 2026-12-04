@@ -53,14 +53,14 @@ test('a listing maps into the RegistryExtension resource shape', function () {
         ->and($mapped['source'])->toBe('registry-service')
         ->and($mapped['meta']['package_names'])->toBe(['npm' => '@registry-demo/pro-engine', 'composer' => 'registry-demo/pro-api'])
         ->and($mapped['meta']['registry_host'])->toBe(RegistryServiceFake::SERVICE_URL)
-        ->and($mapped['meta']['versions'])->toHaveCount(1);
+        ->and($mapped['versions'])->toBe([['id' => 'rel_gjrc6mixp0', 'version' => '1.0.0', 'channel' => 'stable', 'published_at' => '2026-10-22T07:09:37.000000Z']])
+        ->and($mapped['meta']['versions'])->toBe($mapped['versions']);
 });
 
 test('every recorded listing maps with the keys the console reads', function () {
     $keys = [
-        'id', 'public_id', 'name', 'subtitle', 'promotional_text', 'icon_url', 'slug', 'status', 'tags', 'languages',
-        'website_url', 'repo_url', 'support_url', 'privacy_policy_url', 'tos_url', 'copyright', 'payment_required', 'price', 'sale_price',
-        'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'screenshots', 'is_installed',
+        'id', 'public_id', 'name', 'subtitle', 'icon_url', 'slug', 'status', 'tags', 'payment_required', 'price', 'sale_price',
+        'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'is_installed',
         'is_purchased', 'is_author', 'is_installable', 'installed_version', 'latest_version', 'update_available', 'source', 'meta',
         'core_extension', 'installs_count', 'updated_at',
     ];
@@ -68,24 +68,96 @@ test('every recorded listing maps with the keys the console reads', function () 
     foreach (RegistryServiceFake::body('catalog-extensions')['data'] as $listing) {
         expect(array_keys(ServiceCatalog::transform($listing)))->toContain(...$keys);
     }
+
+    // The detail adds what only it carries.
+    expect(array_keys(ServiceCatalog::transform(RegistryServiceFake::body('catalog-extension'))))->toContain(...$keys, ...array_keys(ServiceCatalog::DETAIL_FIELDS));
 });
 
-test('a list entry sends no description, so it cannot replace the one the detail gave the console', function () {
-    $detail = RegistryServiceFake::body('catalog-extension');
+test('a list entry sends nothing only the detail knows, so it cannot replace what the detail gave the console', function () {
+    $detail = array_merge(RegistryServiceFake::body('catalog-extension'), [
+        'promotional_text' => '<p>Two months free.</p>',
+        'languages'        => ['en', 'fr'],
+        'website_url'      => 'https://demo.test',
+        'repo_url'         => 'https://github.com/registry-demo/pro',
+        'support_url'      => 'https://demo.test/support',
+        'privacy_url'      => 'https://demo.test/privacy',
+        'tos_url'          => 'https://demo.test/terms',
+        'copyright'        => '© Registry Demo',
+        'screenshots'      => [['id' => 'file_1', 'url' => 'https://cdn.test/one.png', 'name' => 'one.png', 'mime' => 'image/png']],
+    ]);
     $list   = RegistryServiceFake::body('catalog-extensions')['data'];
 
-    expect(ServiceCatalog::transform($detail)['description'])->toBe('Demo listing used to exercise the npm and Composer endpoints.');
+    $full = ServiceCatalog::transform($detail);
+    expect($full['description'])->toBe('Demo listing used to exercise the npm and Composer endpoints.')
+        ->and($full['promotional_text'])->toBe('<p>Two months free.</p>')
+        ->and($full['languages'])->toBe(['en', 'fr'])
+        ->and($full['primary_language'])->toBe('en')
+        ->and($full['website_url'])->toBe('https://demo.test')
+        ->and($full['repo_url'])->toBe('https://github.com/registry-demo/pro')
+        ->and($full['support_url'])->toBe('https://demo.test/support')
+        ->and($full['privacy_policy_url'])->toBe('https://demo.test/privacy')
+        ->and($full['tos_url'])->toBe('https://demo.test/terms')
+        ->and($full['copyright'])->toBe('© Registry Demo')
+        ->and($full['screenshots'])->toHaveCount(1)
+        ->and($full['screenshots'][0]['url'])->toBe('https://cdn.test/one.png')
+        ->and($full['versions'])->toHaveCount(1)
+        ->and($full['meta']['versions'])->toHaveCount(1);
+
+    // The same listing as the catalog list sends it (it is in the recorded list too): none of those keys, at any value.
+    $entry = ServiceCatalog::transform(serviceListing('registry-demo-pro'));
+    expect($entry['id'])->toBe($full['id'])
+        ->and(array_intersect(array_keys($entry), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+        ->and($entry['meta'])->not->toHaveKey('versions');
 
     foreach ($list as $listing) {
         $mapped = ServiceCatalog::transform($listing);
 
-        expect($listing)->not->toHaveKey('description')
-            ->and($mapped)->not->toHaveKey('description')
+        expect(array_intersect(array_keys($listing), array_values(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and(array_intersect(array_keys($mapped), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and($mapped['meta'])->not->toHaveKey('versions')
             ->and($mapped)->toHaveKey('subtitle');
     }
 
-    // A detail whose description is empty still says so.
-    expect(ServiceCatalog::transform([...$detail, 'description' => null]))->toHaveKey('description', null);
+    // What the list does carry is still sent, and still replaces the record's value.
+    expect($entry)->toHaveKeys(['name', 'subtitle', 'tags', 'highlights', 'setup_steps', 'adds_to', 'category', 'is_installed', 'latest_version', 'meta']);
+});
+
+test('a detail says so when a value only it knows is empty', function () {
+    $detail = RegistryServiceFake::body('catalog-extension');
+
+    $mapped = ServiceCatalog::transform([...$detail, 'description' => null, 'languages' => [], 'screenshots' => [], 'versions' => [], 'website_url' => null]);
+    expect($mapped)->toHaveKey('description', null)
+        ->and($mapped)->toHaveKey('languages', [])
+        ->and($mapped)->toHaveKey('primary_language', null)
+        ->and($mapped)->toHaveKey('screenshots', [])
+        ->and($mapped)->toHaveKey('versions', [])
+        ->and($mapped)->toHaveKey('website_url', null)
+        ->and($mapped['meta'])->toHaveKey('versions', []);
+
+    // Each key follows its own listing key: a detail without screenshots loaded still sends the rest.
+    unset($detail['screenshots']);
+    expect(ServiceCatalog::transform($detail))->not->toHaveKey('screenshots')
+        ->toHaveKeys(['description', 'languages', 'versions']);
+});
+
+test('Installed and Purchased send list entries, which leave the detail fields alone', function () {
+    $this->service
+        ->on('GET', 'v1/catalog/extensions', 'catalog-extensions')
+        ->on('GET', 'v1/instances/me', 'instances-me-installed')
+        ->on('GET', 'v1/instances/me/updates', 'instances-me-updates');
+    $client = RegistryClient::fromConfig(RegistryServiceFake::config());
+    $config = RegistryServiceFake::config();
+
+    // A catalog listing, and an install whose listing is gone (built from the local record).
+    $installed = ServiceCatalog::installed($client, $config, [['extension_id' => 'ext_gone', 'slug' => 'gone', 'name' => 'Gone', 'npm_package' => '@acme/gone-engine', 'version' => '1.0.0']]);
+    $purchased = ServiceCatalog::purchased($client, $config);
+    expect($installed)->toHaveCount(2)
+        ->and($purchased)->toHaveCount(1);
+
+    foreach ([...$installed, ...$purchased] as $mapped) {
+        expect(array_intersect(array_keys($mapped), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and($mapped['meta'])->not->toHaveKey('versions');
+    }
 });
 
 test('install mode: runtime only for a prebuilt dist this console can load, otherwise a rebuild', function () {
@@ -107,13 +179,62 @@ test('the console state comes from its host-modules.json and package.json', func
     Files::write($root . '/package.json', json_encode(['dependencies' => ['@acme/built-engine' => '1.0.0'], 'devDependencies' => ['ember-source' => '5.4.0']]));
     $config = InstallerConfig::fromArray(['api_path' => $root . '/api', 'console_path' => $root, 'work_path' => $root . '/work']);
 
-    expect(ServiceCatalog::consoleState($config))->toBe(['host_versions' => null, 'built_in' => ['@acme/built-engine', 'ember-source'], 'can_build' => false, 'console_version' => null]);
+    expect(ServiceCatalog::consoleState($config))->toBe(['host_versions' => null, 'built_in' => ['@acme/built-engine', 'ember-source'], 'can_build' => false, 'console_version' => null, 'engines' => null]);
 
     Files::write($root . '/dist/host-modules.json', json_encode(['console' => '0.8.1', 'versions' => ['@fleetbase/ember-ui' => '0.4.6'], 'modules' => []]));
     expect(ServiceCatalog::consoleState($config)['host_versions'])->toBe(['@fleetbase/ember-ui' => '0.4.6'])
-        ->and(ServiceCatalog::consoleState($config)['console_version'])->toBe('0.8.1');
+        ->and(ServiceCatalog::consoleState($config)['console_version'])->toBe('0.8.1')
+        ->and(ServiceCatalog::consoleState($config)['engines'])->toBeNull();
+
+    // The engines the console loads are in the extensions.json its build writes next to host-modules.json.
+    Files::write($root . '/dist/extensions.json', json_encode([['name' => '@fleetbase/fleetops-engine', 'version' => '0.6.42', 'route' => 'fleet-ops'], ['name' => '@fleetbase/iam-engine', 'version' => '0.1.13', 'route' => 'iam']]));
+    expect(ServiceCatalog::consoleState($config)['engines'])->toBe(['@fleetbase/fleetops-engine' => '0.6.42', '@fleetbase/iam-engine' => '0.1.13']);
 
     Files::delete($root);
+});
+
+test('a console in another container: its engines come from the extensions.json beside the configured host-modules.json', function () {
+    $root = sys_get_temp_dir() . '/registry-console-state-' . bin2hex(random_bytes(4));
+    Files::write($root . '/served/host-modules.json', json_encode(['console' => '0.9.2', 'versions' => ['@fleetbase/ember-ui' => '0.5.1', '@fleetbase/ember-core' => '0.4.2', 'ember-source' => '5.4.1'], 'modules' => []]));
+    // No console checkout on this host, as in the API container.
+    $config = InstallerConfig::fromArray(['api_path' => $root . '/api', 'console_path' => $root . '/no-console', 'work_path' => $root . '/work', 'compat' => ['host_modules' => $root . '/served/host-modules.json']]);
+
+    // A console that says nothing about its engines: they are unknown, and a listing that builds on one is not blocked.
+    $state = ServiceCatalog::consoleState($config);
+    expect($state)->toMatchArray(['built_in' => [], 'console_version' => '0.9.2', 'engines' => null])
+        ->and(ServiceCatalog::installedExtensions($state, ['@acme/installed-engine']))->toBeNull();
+
+    // A free listing with ready-built console files, so nothing else stands in the way of the install.
+    $listing                           = serviceListing('registry-demo-hello');
+    $listing['latest_release']['dist'] = ['sha256' => str_repeat('c', 64), 'built_against' => ['@fleetbase/ember-ui' => '0.5.1', '@fleetbase/ember-core' => '0.4.2']];
+    $verdict                           = function (array $extensions) use ($listing, $config) {
+        $console = ServiceCatalog::consoleState($config);
+        $state   = array_merge(ServiceCatalog::buildState([], [], [], true), ['console' => $console, 'versions' => ['console' => '0.9.2', 'extensions' => ServiceCatalog::installedExtensions($console)]]);
+
+        return ServiceCatalog::transform([...$listing, 'compat' => ['console' => '>=0.9.0', 'extensions' => $extensions]], $state)['meta']['compatibility'];
+    };
+
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0']))->toMatchArray(['verdict' => 'ready', 'reason' => 'ok', 'missing' => []])
+        ->and($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0'])['requires']['extensions'][0])->toMatchArray(['installed' => null, 'fit' => 'unknown']);
+
+    // With its extensions.json the range is checked against the real version.
+    Files::write($root . '/served/extensions.json', json_encode([['name' => '@fleetbase/fleetops-engine', 'version' => '0.6.42', 'route' => 'fleet-ops']]));
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0']))->toMatchArray(['verdict' => 'ready', 'reason' => 'ok'])
+        ->and($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0'])['requires']['extensions'][0])->toMatchArray(['installed' => '0.6.42', 'fit' => 'ok']);
+
+    // Now a requirement the console does not meet is real, whether an older version or no such engine.
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.7.0']))->toMatchArray(['verdict' => 'needs_update', 'reason' => 'extension_too_old'])
+        ->and($verdict(['@fleetbase/storefront-engine' => '>=0.4.0']))->toMatchArray(['verdict' => 'unavailable', 'reason' => 'missing_extension']);
+
+    Files::delete($root);
+});
+
+test('where the console files are: beside a configured host-modules.json, else in the console build', function () {
+    expect(InstallerConfig::fromArray(['console_path' => '/c'])->extensionsFile())->toBe('/c/dist/extensions.json')
+        ->and(InstallerConfig::fromArray(['compat' => ['host_modules' => '/srv/console/host-modules.json']])->extensionsFile())->toBe('/srv/console/extensions.json')
+        ->and(InstallerConfig::siblingUrl('http://console:4200/host-modules.json', 'extensions.json'))->toBe('http://console:4200/extensions.json')
+        ->and(InstallerConfig::siblingUrl('https://app.example.com/console/host-modules.json?v=2#top', 'extensions.json'))->toBe('https://app.example.com/console/extensions.json')
+        ->and(InstallerConfig::siblingUrl('http://console:4200', 'extensions.json'))->toBe('http://console:4200/extensions.json');
 });
 
 test('listings carry the install mode of the release an install or update would take', function () {

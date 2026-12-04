@@ -48,6 +48,26 @@ class ServiceCatalog
     ];
 
     /**
+     * Record keys only the service's detail (`GET /v1/catalog/extensions/{slug}`) can fill, by the listing key each
+     * comes from. Its lists (`GET /v1/catalog/extensions`) carry none of them, so `transform()` leaves these keys
+     * out of a list entry instead of sending them empty.
+     */
+    public const DETAIL_FIELDS = [
+        'description'        => 'description',
+        'promotional_text'   => 'promotional_text',
+        'languages'          => 'languages',
+        'primary_language'   => 'languages',
+        'website_url'        => 'website_url',
+        'repo_url'           => 'repo_url',
+        'support_url'        => 'support_url',
+        'privacy_policy_url' => 'privacy_url',
+        'tos_url'            => 'tos_url',
+        'copyright'          => 'copyright',
+        'screenshots'        => 'screenshots',
+        'versions'           => 'versions',
+    ];
+
+    /**
      * One page of Explore, mapped, with the Explore request parameters (`query`, `category`, `page`, `limit`).
      *
      * Every published listing is returned, including those whose hosting excludes this instance's kind: they
@@ -314,10 +334,12 @@ class ServiceCatalog
     }
 
     /**
-     * What the console build can take, for `install_mode`: the module versions in its host-modules.json (null
-     * when the build has none, so it cannot load prebuilt engines) and the engines built into it.
+     * What this API knows about the console build: the module versions in its host-modules.json (null when the
+     * build has none, so it cannot load prebuilt engines), the engines built into it according to its package.json
+     * (`built_in`, empty when the console's files are not on this host, as in Docker) and according to its
+     * extensions.json (`engines`, package name => version; null when that file cannot be read).
      *
-     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, console_version: string|null}
+     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, can_build: bool, console_version: string|null, engines: array<string, string|null>|null}
      */
     public static function consoleState(InstallerConfig $config): array
     {
@@ -330,24 +352,55 @@ class ServiceCatalog
             // The console release the build came from (host-modules.json `console`, fleetbase#730), which `compat.console` ranges name.
             'can_build'       => $config->consoleBuild,
             'console_version' => is_array($hostModules) && is_string($hostModules['console'] ?? null) && $hostModules['console'] !== '' ? $hostModules['console'] : null,
+            'engines'         => static::consoleEngines(Files::readJson($config->extensionsFile())),
         ];
     }
 
     /**
-     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
-     * when it is there but its version is unknown). Versions come from host-modules.json (`versions`, which lists
-     * the engines the console loads, core modules like Fleet-Ops included); engines built into the console and
-     * packages the installer recorded count as installed without a version. Null when the console state is
-     * unknown, so nothing is held against the instance.
+     * The engines a console's extensions.json lists (`[{name, version, route}]`), as package name => version (null
+     * for an entry without one). Null when there is no such list, an empty array when the console has no engines.
      *
-     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>}|null $console
-     * @param array<int, string>                                                                  $localPackages
+     * @return array<string, string|null>|null
+     */
+    public static function consoleEngines(mixed $extensions): ?array
+    {
+        if (!is_array($extensions) || !array_is_list($extensions)) {
+            return null;
+        }
+
+        $engines = [];
+        foreach ($extensions as $extension) {
+            $name = is_array($extension) ? static::str($extension['name'] ?? null) : '';
+            if ($name !== '') {
+                $engines[$name] = static::str($extension['version'] ?? null) ?: null;
+            }
+        }
+
+        return $engines;
+    }
+
+    /**
+     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
+     * when it is there but its version is unknown).
+     *
+     * Which engines the console loads comes from its extensions.json (`engines`, with versions) or, when the
+     * console's files are on this host, its package.json (`built_in`, without versions). host-modules.json does
+     * not say: its `versions` are the console's shared modules (ember-ui, ember-core, ember-source and the like),
+     * not its engines (they are in the result with their versions all the same, so a requirement that names one
+     * of them is checked). Packages the installer recorded count as installed without a version.
+     *
+     * Null when neither source could be read (an API that cannot see the console and was not given its
+     * extensions.json): the engines are then unknown, not missing, and nothing is held against the instance.
+     *
+     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>, engines?: array<string, string|null>|null}|null $console
+     * @param array<int, string>                                                                                                             $localPackages
      *
      * @return array<string, string|null>|null
      */
     public static function installedExtensions(?array $console, array $localPackages = []): ?array
     {
-        if ($console === null || ($console['host_versions'] === null && $console['built_in'] === [])) {
+        $engines = is_array($console['engines'] ?? null) ? $console['engines'] : null;
+        if ($console === null || ($engines === null && $console['built_in'] === [])) {
             return null;
         }
 
@@ -355,8 +408,8 @@ class ServiceCatalog
         foreach (array_merge($console['built_in'], array_values(array_filter($localPackages, 'is_string'))) as $package) {
             $installed[$package] = null;
         }
-        foreach ((array) $console['host_versions'] as $package => $version) {
-            $installed[(string) $package] = static::str($version) ?: null;
+        foreach (array_merge((array) $console['host_versions'], (array) $engines) as $package => $version) {
+            $installed[(string) $package] = static::str($version) ?: ($installed[(string) $package] ?? null);
         }
 
         return $installed;
@@ -633,6 +686,11 @@ class ServiceCatalog
     /**
      * Map one service listing (summary or full) into the console's `registry-extension` shape.
      *
+     * The console keeps one record per listing and loads lists after a detail (the extension page's "More in this
+     * category" often holds the page's own extension). A key that is in the payload replaces the record's value;
+     * one that is absent leaves it alone. So a list entry carries no `DETAIL_FIELDS` key at all, and `versions` is
+     * a key of its own rather than part of `meta`, which the console replaces whole.
+     *
      * @param array<string, mixed> $listing entry from `GET /v1/catalog/extensions[/{slug}]`
      * @param array<string, mixed> $state   from `buildState()`
      *
@@ -732,6 +790,8 @@ class ServiceCatalog
             'current_bundle_version'   => $latest ?: null,
             'category'                 => $category,
             'screenshots'              => static::screenshots(Arr::get($listing, 'screenshots', [])),
+            // Published releases, newest first, for "What's new"
+            'versions'                 => array_values((array) Arr::get($listing, 'versions', [])),
             'is_installed'             => $isInstalled,
             'is_purchased'             => $isPurchased,
             'is_author'                => false,
@@ -764,6 +824,7 @@ class ServiceCatalog
                 // The plain verdict the console shows first (ready / needs_update / unavailable), the technical ranges behind it.
                 'compatibility'          => static::compatibility($blocked['code'] ?? null, $compat, static::arr($state['versions'] ?? null), $requiredNames),
                 'purchase_available'     => ($blocked['code'] ?? null) === 'licence_required' && $checkout,
+                // Read by consoles from before the top-level `versions`; like it, only the detail sends this.
                 'versions'               => array_values((array) Arr::get($listing, 'versions', [])),
                 // the time estimate in the install and uninstall dialogs: `runtime` (minutes), `build` (a rebuild)
                 'install_mode'           => static::installMode($packages['npm'], $nextDist, $console),
@@ -774,11 +835,15 @@ class ServiceCatalog
             'updated_at'               => Arr::get($listing, 'updated_at'),
         ];
 
-        // Only the service's detail carries the description; its lists do not. A list entry must not send one
-        // (not null, not the subtitle): the console keeps one record per listing, and a list loaded after the
-        // detail (the page's "More in this category") would replace the description it already has.
-        if (!array_key_exists('description', $listing)) {
-            unset($record['description']);
+        // What the listing does not carry is left out, not sent empty (not null, not `[]`, not the subtitle for a
+        // description): an empty value from a list would replace what the detail gave the console.
+        foreach (self::DETAIL_FIELDS as $key => $source) {
+            if (!array_key_exists($source, $listing)) {
+                unset($record[$key]);
+            }
+        }
+        if (!array_key_exists('versions', $listing)) {
+            unset($record['meta']['versions']);
         }
 
         return $record;

@@ -75,17 +75,14 @@ class InstallerConfig
         return $this->runtimeManifestPath ?? rtrim($this->runtimeEnginesPath, '/') . '/runtime-engines.json';
     }
 
-    /**
-     * The console build's module list and pinned versions (written by the
-     * console's production build since fleetbase#730).
-     */
-    /** How long a host-modules.json fetched from a URL is used before it is fetched again, in seconds. */
+    /** How long a console file fetched from a URL (host-modules.json, extensions.json) is used before it is fetched again, in seconds. */
     public const HOST_MODULES_TTL = 300;
 
     /**
-     * The console's host-modules.json: the configured path, a copy of the configured URL (for an API that cannot
-     * see the console's files, such as in Docker), else <console>/dist/host-modules.json. A URL that cannot be
-     * fetched leaves the last copy in place; with none, the returned file does not exist.
+     * The console's host-modules.json, the build's module list and pinned versions (written by the console's
+     * production build since fleetbase#730): the configured path, a copy of the configured URL (for an API that
+     * cannot see the console's files, such as in Docker), else <console>/dist/host-modules.json. A URL that cannot
+     * be fetched leaves the last copy in place; with none, the returned file does not exist.
      */
     public function hostModulesFile(): string
     {
@@ -93,14 +90,63 @@ class InstallerConfig
         if ($configured === null || $configured === '') {
             return rtrim($this->consolePath, '/') . '/dist/host-modules.json';
         }
-        if (!preg_match('#^https?://#i', $configured)) {
+        if (!static::isUrl($configured)) {
             return $configured;
         }
 
-        $copy = rtrim($this->workPath, '/') . '/host-modules-' . substr(hash('sha256', $configured), 0, 12) . '.json';
+        return $this->copyOf($configured, 'host-modules', fn (mixed $json) => is_array($json));
+    }
+
+    /**
+     * The console's extensions.json, which lists the engines built into it (`[{name, version, route}]`, written by
+     * every console build next to host-modules.json): the file beside the configured host-modules.json path, a
+     * copy of extensions.json at the same place as the configured host-modules.json URL, else
+     * <console>/dist/extensions.json. The file does not exist when the console has none or cannot be reached and
+     * no earlier copy is left.
+     */
+    public function extensionsFile(): string
+    {
+        $configured = $this->hostModulesPath;
+        if ($configured === null || $configured === '') {
+            return rtrim($this->consolePath, '/') . '/dist/extensions.json';
+        }
+        if (!static::isUrl($configured)) {
+            return dirname($configured) . '/extensions.json';
+        }
+
+        // A console without the file answers with its index page, which is not a JSON list and is not kept.
+        return $this->copyOf(static::siblingUrl($configured, 'extensions.json'), 'extensions', fn (mixed $json) => is_array($json) && array_is_list($json));
+    }
+
+    protected static function isUrl(string $path): bool
+    {
+        return preg_match('#^https?://#i', $path) === 1;
+    }
+
+    /**
+     * The URL of $file in the same folder as $url (`http://console:4200/host-modules.json` → `http://console:4200/extensions.json`).
+     */
+    public static function siblingUrl(string $url, string $file): string
+    {
+        $path   = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $origin = substr($url, 0, strcspn($url, '?#') - strlen($path));
+        $slash  = strrpos($path, '/');
+
+        return $origin . ($slash === false ? '/' : substr($path, 0, $slash + 1)) . $file;
+    }
+
+    /**
+     * A copy of a console file served at $url, kept in the work folder for HOST_MODULES_TTL seconds. A response
+     * that cannot be fetched, is not JSON or does not pass $valid leaves the last copy in place.
+     *
+     * @param callable(mixed): bool $valid whether the decoded JSON is the file asked for
+     */
+    protected function copyOf(string $url, string $name, callable $valid): string
+    {
+        $copy = rtrim($this->workPath, '/') . '/' . $name . '-' . substr(hash('sha256', $url), 0, 12) . '.json';
         if (!is_file($copy) || filemtime($copy) < time() - self::HOST_MODULES_TTL) {
-            $body = @file_get_contents($configured, false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => false]]));
-            if (is_string($body) && is_array(json_decode($body, true))) {
+            $body = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => false]]));
+            if (is_string($body) && $valid(json_decode($body, true))) {
                 Files::write($copy, $body);
             }
         }

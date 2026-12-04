@@ -5,6 +5,12 @@ import { format as formatDate, formatDistanceToNow, isValid as isValidDate } fro
 /**
  * A Registry Service listing as the bridge maps it (`ServiceCatalog::transform`), decorated with this
  * instance's install and licence state.
+ *
+ * One record per listing, filled from two payloads: list entries (Discover, a category, search, Installed,
+ * Purchased, "More in this category") and the extension page's detail. Only the detail carries `description`,
+ * `promotional_text`, `languages`, `primary_language`, the link URLs, `copyright`, `screenshots` and `versions`;
+ * a list entry leaves those keys out, so loading a list keeps what the detail gave the record. That is why
+ * `versions` is an attribute of its own and not part of `meta`, which every payload replaces whole.
  */
 /** Shown for a listing without an icon image. */
 export const DEFAULT_EXTENSION_ICON = 'https://flb-assets.s3.ap-southeast-1.amazonaws.com/static/default-extension-icon.svg';
@@ -51,6 +57,8 @@ export default class RegistryExtensionModel extends Model {
     @attr('array') highlights;
     @attr('array') setup_steps;
     @attr('array') adds_to;
+    /** published releases, newest first (`{id, version, channel, published_at}`); only the detail sends them */
+    @attr('array') versions;
     @attr('string') auto_update;
     @attr('object') auto_update_last;
     /** `hosting`, `compat`, `package_names`, `publisher`, `licence`, `install_blocked_code`, `install_blocked_reason`, `purchase_available`, … */
