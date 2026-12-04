@@ -697,14 +697,14 @@ class ServiceCatalog
         }
         $blockedReason = $blocked['reason'] ?? null;
 
-        return [
+        $record = [
             'id'                       => $id,
             'uuid'                     => $id,
             'public_id'                => $id,
             'category_uuid'            => $category['id'] ?? null,
             'name'                     => Arr::get($listing, 'name'),
             'subtitle'                 => Arr::get($listing, 'subtitle'),
-            'description'              => Arr::get($listing, 'description', Arr::get($listing, 'subtitle')),
+            'description'              => Arr::get($listing, 'description'),
             'promotional_text'         => Arr::get($listing, 'promotional_text'),
             'fa_icon'                  => Arr::get($listing, 'fa_icon'),
             'icon_url'                 => Arr::get($listing, 'icon_url'),
@@ -773,6 +773,15 @@ class ServiceCatalog
             'created_at'               => Arr::get($listing, 'created_at'),
             'updated_at'               => Arr::get($listing, 'updated_at'),
         ];
+
+        // Only the service's detail carries the description; its lists do not. A list entry must not send one
+        // (not null, not the subtitle): the console keeps one record per listing, and a list loaded after the
+        // detail (the page's "More in this category") would replace the description it already has.
+        if (!array_key_exists('description', $listing)) {
+            unset($record['description']);
+        }
+
+        return $record;
     }
 
     /**
