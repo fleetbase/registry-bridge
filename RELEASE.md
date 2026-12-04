@@ -1,21 +1,32 @@
-> v0.3.2 ~ "Preinstalled images say what they carry"
+> v0.4.0 ~ "Images that ship their extensions load them from the registry"
 
 ---
 ## Highlights
 
-- **On an image that ships its extensions (`REGISTRY_PREINSTALLED_EXTENSIONS=true`, as Fleetbase Cloud does), the catalog no longer asks for a console rebuild.** 0.3.1 marked every extension that was not switched on yet as "Not available for your setup: this extension needs the console to be rebuilt". That check is for installs that download and build, which such an image never does. It now asks one question instead: does the image carry the extension?
+- **`php artisan registry:fetch-engines`: the console half of an extension, without a console rebuild, on an image that ships its extensions.** With `REGISTRY_PREINSTALLED_EXTENSIONS=true` (Fleetbase Cloud) nothing is installed at runtime, so until now an extension had to be added twice: its server package to the API image and its engine to the console's `package.json`. The command removes the second step. After the image's Composer install it:
 
-  - If it does, the extension can be installed. Installing records that it is switched on for the organization, as before.
-  - If it does not, the page says so. On Fleetbase Cloud: "Not on Fleetbase Cloud yet. This extension hasn't been added to Fleetbase Cloud yet." On any other preinstalled image: "This extension isn't included in this Fleetbase installation. Ask whoever runs your Fleetbase to add it." In 0.3.1 nothing checked this, so an install could be recorded for an extension the image did not have. A paid extension the image does not carry is not offered for purchase either.
+  - takes every package `api/extensions/composer.json` requires, at the version in its lock file;
+  - asks the registry for that release and downloads its ready-built console files;
+  - checks them (the release's sha256 and the file list in its manifest) and unpacks them into the runtime engines folder.
 
-  An image carries an extension when its Composer package is installed in the API (core's `vendor` or `api/extensions`). For an extension with no server package, its engine has to be built into the console or be one of the runtime engines the API serves. The API cannot see what a separately deployed console was built with, so the console half is still yours to add.
+  The API then lists them at `GET ~registry/v1/engines/runtime` and serves the files, and the console loads them at boot. Adding or upgrading an extension on such an image is one line in `api/extensions` and a new API image; the console image stays stock.
 
-- **"Not available for your setup" now reads "Not available here"**, on the detail page, the install button's hint and the list rows. The new messages are translated in all four languages.
+  It needs no database, so it can run in the image build. Free public extensions need no token; private and paid ones need `REGISTRY_INSTANCE_TOKEN` (or run the command at start). A release with no ready-built console files is reported and skipped, or fails the run with `--strict`.
+
+- **Runtime engines are per organization on such an image.** Each entry in the runtime manifest carries `scope: "organization"` when `REGISTRY_PREINSTALLED_EXTENSIONS=true`: the image has the engine for everyone, and an organization's install record decides who gets it. This needs `@fleetbase/ember-core` 0.4.1 in the console; an older console sets the engine up for every organization.
+
+- **Preinstalled images say what they carry** (0.3.2): the catalog no longer asks for a console rebuild there, and an extension the image lacks reads "Not on Fleetbase Cloud yet".
 
 ---
 ## Upgrading
 
-No changes needed. On a preinstalled image, an extension becomes installable once its server package is in the image.
+No changes needed for an instance that installs at runtime.
+
+For an image that ships its extensions:
+
+1. Add each extension's server package to `api/extensions/composer.json`.
+2. Run `php artisan registry:fetch-engines` after the Composer install in the image build (or at start).
+3. Take the engines out of the console's `package.json` once they load at runtime. An engine the console was built with keeps winning over its runtime copy.
 
 ---
 ## Need help?
