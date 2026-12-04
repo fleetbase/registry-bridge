@@ -58,7 +58,7 @@ test('a listing maps into the RegistryExtension resource shape', function () {
 
 test('every recorded listing maps with the keys the console reads', function () {
     $keys = [
-        'id', 'public_id', 'name', 'subtitle', 'description', 'promotional_text', 'icon_url', 'slug', 'status', 'tags', 'languages',
+        'id', 'public_id', 'name', 'subtitle', 'promotional_text', 'icon_url', 'slug', 'status', 'tags', 'languages',
         'website_url', 'repo_url', 'support_url', 'privacy_policy_url', 'tos_url', 'copyright', 'payment_required', 'price', 'sale_price',
         'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'screenshots', 'is_installed',
         'is_purchased', 'is_author', 'is_installable', 'installed_version', 'latest_version', 'update_available', 'source', 'meta',
@@ -68,6 +68,24 @@ test('every recorded listing maps with the keys the console reads', function () 
     foreach (RegistryServiceFake::body('catalog-extensions')['data'] as $listing) {
         expect(array_keys(ServiceCatalog::transform($listing)))->toContain(...$keys);
     }
+});
+
+test('a list entry sends no description, so it cannot replace the one the detail gave the console', function () {
+    $detail = RegistryServiceFake::body('catalog-extension');
+    $list   = RegistryServiceFake::body('catalog-extensions')['data'];
+
+    expect(ServiceCatalog::transform($detail)['description'])->toBe('Demo listing used to exercise the npm and Composer endpoints.');
+
+    foreach ($list as $listing) {
+        $mapped = ServiceCatalog::transform($listing);
+
+        expect($listing)->not->toHaveKey('description')
+            ->and($mapped)->not->toHaveKey('description')
+            ->and($mapped)->toHaveKey('subtitle');
+    }
+
+    // A detail whose description is empty still says so.
+    expect(ServiceCatalog::transform([...$detail, 'description' => null]))->toHaveKey('description', null);
 });
 
 test('install mode: runtime only for a prebuilt dist this console can load, otherwise a rebuild', function () {
