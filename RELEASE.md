@@ -1,20 +1,21 @@
-> v0.4.1 ~ "Private listings stay out of Discover, and tidier cards"
+> v0.4.2 ~ "Settings for runtime engines"
 
 ---
 ## Highlights
 
-- **Private extensions are not for discovery.** The Registry Service now leaves private listings out of its list, search, publisher pages and category counts for every caller. The bridge follows: Discover asks for the public list only, and the lookups that resolve what is installed, licensed or named by a package ask for the private listings this instance may see (`private=1`). So Installed, Purchased, updates and installs by package name keep working for a private extension, and nobody browses into one.
+- **An instance can give its runtime engines their settings.** An engine built into the console reads values such as an analytics key or a price id from the console build's environment. Ready-built console files are built once for the registry, so they have none of them, which kept such an extension from being loaded at runtime. The new `REGISTRY_RUNTIME_ENGINES_CONFIG` is a JSON object keyed by engine package; each engine's part is merged over the config it was built with, in the runtime manifest the console reads at boot:
 
-- **On Fleetbase Cloud, a company sees its own private listings only.** The service answers a catalog request from the cloud instance for the company named in it, so the bridge now keeps those answers apart: one listing by slug, its releases and the lists that ask for private listings are cached per company. The public list and the categories are still cached once for everyone.
+  ```bash
+  REGISTRY_RUNTIME_ENGINES_CONFIG='{"@acme/widgets-engine": {"analytics": {"key": "pk_123"}}}'
+  ```
 
-- **A long category no longer pushes the button out of a card.** In the Discover grid a category such as "Collaboration and Communication Tools" pushed the install button over the edge of its card and onto the next one. The category now shortens with an ellipsis (the full name is its tooltip) and the button keeps its place.
-
-- **No "Only what works with my Fleetbase" on Fleetbase Cloud.** The filter is for someone who runs their own Fleetbase and wants what its version can take. A company on the cloud does not run the platform, so the switch is gone there, in the rail and above result lists. Self-hosted consoles keep it.
+  Objects merge key by key and any other value replaces the built one. The manifest is public and read before sign-in, so only values a browser may see belong there. A value that cannot be read is logged once and the engines are served as built. See "Settings for a runtime engine" in the README.
 
 ---
 ## Upgrading
 
-No changes needed. With a Registry Service that still lists private extensions to their owner, the bridge behaves as before until the service is updated.
+- The console needs `@fleetbase/ember-core` 0.4.2 or later for the settings to reach an engine. Before that, a runtime engine used the config inside its own files.
+- Nothing changes for an instance that does not set `REGISTRY_RUNTIME_ENGINES_CONFIG`.
 
 ---
 ## Need help?
