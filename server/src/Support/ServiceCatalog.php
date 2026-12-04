@@ -334,10 +334,12 @@ class ServiceCatalog
     }
 
     /**
-     * What the console build can take, for `install_mode`: the module versions in its host-modules.json (null
-     * when the build has none, so it cannot load prebuilt engines) and the engines built into it.
+     * What this API knows about the console build: the module versions in its host-modules.json (null when the
+     * build has none, so it cannot load prebuilt engines), the engines built into it according to its package.json
+     * (`built_in`, empty when the console's files are not on this host, as in Docker) and according to its
+     * extensions.json (`engines`, package name => version; null when that file cannot be read).
      *
-     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, console_version: string|null}
+     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, can_build: bool, console_version: string|null, engines: array<string, string|null>|null}
      */
     public static function consoleState(InstallerConfig $config): array
     {
@@ -350,24 +352,55 @@ class ServiceCatalog
             // The console release the build came from (host-modules.json `console`, fleetbase#730), which `compat.console` ranges name.
             'can_build'       => $config->consoleBuild,
             'console_version' => is_array($hostModules) && is_string($hostModules['console'] ?? null) && $hostModules['console'] !== '' ? $hostModules['console'] : null,
+            'engines'         => static::consoleEngines(Files::readJson($config->extensionsFile())),
         ];
     }
 
     /**
-     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
-     * when it is there but its version is unknown). Versions come from host-modules.json (`versions`, which lists
-     * the engines the console loads, core modules like Fleet-Ops included); engines built into the console and
-     * packages the installer recorded count as installed without a version. Null when the console state is
-     * unknown, so nothing is held against the instance.
+     * The engines a console's extensions.json lists (`[{name, version, route}]`), as package name => version (null
+     * for an entry without one). Null when there is no such list, an empty array when the console has no engines.
      *
-     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>}|null $console
-     * @param array<int, string>                                                                  $localPackages
+     * @return array<string, string|null>|null
+     */
+    public static function consoleEngines(mixed $extensions): ?array
+    {
+        if (!is_array($extensions) || !array_is_list($extensions)) {
+            return null;
+        }
+
+        $engines = [];
+        foreach ($extensions as $extension) {
+            $name = is_array($extension) ? static::str($extension['name'] ?? null) : '';
+            if ($name !== '') {
+                $engines[$name] = static::str($extension['version'] ?? null) ?: null;
+            }
+        }
+
+        return $engines;
+    }
+
+    /**
+     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
+     * when it is there but its version is unknown).
+     *
+     * Which engines the console loads comes from its extensions.json (`engines`, with versions) or, when the
+     * console's files are on this host, its package.json (`built_in`, without versions). host-modules.json does
+     * not say: its `versions` are the console's shared modules (ember-ui, ember-core, ember-source and the like),
+     * not its engines (they are in the result with their versions all the same, so a requirement that names one
+     * of them is checked). Packages the installer recorded count as installed without a version.
+     *
+     * Null when neither source could be read (an API that cannot see the console and was not given its
+     * extensions.json): the engines are then unknown, not missing, and nothing is held against the instance.
+     *
+     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>, engines?: array<string, string|null>|null}|null $console
+     * @param array<int, string>                                                                                                             $localPackages
      *
      * @return array<string, string|null>|null
      */
     public static function installedExtensions(?array $console, array $localPackages = []): ?array
     {
-        if ($console === null || ($console['host_versions'] === null && $console['built_in'] === [])) {
+        $engines = is_array($console['engines'] ?? null) ? $console['engines'] : null;
+        if ($console === null || ($engines === null && $console['built_in'] === [])) {
             return null;
         }
 
@@ -375,8 +408,8 @@ class ServiceCatalog
         foreach (array_merge($console['built_in'], array_values(array_filter($localPackages, 'is_string'))) as $package) {
             $installed[$package] = null;
         }
-        foreach ((array) $console['host_versions'] as $package => $version) {
-            $installed[(string) $package] = static::str($version) ?: null;
+        foreach (array_merge((array) $console['host_versions'], (array) $engines) as $package => $version) {
+            $installed[(string) $package] = static::str($version) ?: ($installed[(string) $package] ?? null);
         }
 
         return $installed;

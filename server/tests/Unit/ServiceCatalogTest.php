@@ -179,13 +179,62 @@ test('the console state comes from its host-modules.json and package.json', func
     Files::write($root . '/package.json', json_encode(['dependencies' => ['@acme/built-engine' => '1.0.0'], 'devDependencies' => ['ember-source' => '5.4.0']]));
     $config = InstallerConfig::fromArray(['api_path' => $root . '/api', 'console_path' => $root, 'work_path' => $root . '/work']);
 
-    expect(ServiceCatalog::consoleState($config))->toBe(['host_versions' => null, 'built_in' => ['@acme/built-engine', 'ember-source'], 'can_build' => false, 'console_version' => null]);
+    expect(ServiceCatalog::consoleState($config))->toBe(['host_versions' => null, 'built_in' => ['@acme/built-engine', 'ember-source'], 'can_build' => false, 'console_version' => null, 'engines' => null]);
 
     Files::write($root . '/dist/host-modules.json', json_encode(['console' => '0.8.1', 'versions' => ['@fleetbase/ember-ui' => '0.4.6'], 'modules' => []]));
     expect(ServiceCatalog::consoleState($config)['host_versions'])->toBe(['@fleetbase/ember-ui' => '0.4.6'])
-        ->and(ServiceCatalog::consoleState($config)['console_version'])->toBe('0.8.1');
+        ->and(ServiceCatalog::consoleState($config)['console_version'])->toBe('0.8.1')
+        ->and(ServiceCatalog::consoleState($config)['engines'])->toBeNull();
+
+    // The engines the console loads are in the extensions.json its build writes next to host-modules.json.
+    Files::write($root . '/dist/extensions.json', json_encode([['name' => '@fleetbase/fleetops-engine', 'version' => '0.6.42', 'route' => 'fleet-ops'], ['name' => '@fleetbase/iam-engine', 'version' => '0.1.13', 'route' => 'iam']]));
+    expect(ServiceCatalog::consoleState($config)['engines'])->toBe(['@fleetbase/fleetops-engine' => '0.6.42', '@fleetbase/iam-engine' => '0.1.13']);
 
     Files::delete($root);
+});
+
+test('a console in another container: its engines come from the extensions.json beside the configured host-modules.json', function () {
+    $root = sys_get_temp_dir() . '/registry-console-state-' . bin2hex(random_bytes(4));
+    Files::write($root . '/served/host-modules.json', json_encode(['console' => '0.9.2', 'versions' => ['@fleetbase/ember-ui' => '0.5.1', '@fleetbase/ember-core' => '0.4.2', 'ember-source' => '5.4.1'], 'modules' => []]));
+    // No console checkout on this host, as in the API container.
+    $config = InstallerConfig::fromArray(['api_path' => $root . '/api', 'console_path' => $root . '/no-console', 'work_path' => $root . '/work', 'compat' => ['host_modules' => $root . '/served/host-modules.json']]);
+
+    // A console that says nothing about its engines: they are unknown, and a listing that builds on one is not blocked.
+    $state = ServiceCatalog::consoleState($config);
+    expect($state)->toMatchArray(['built_in' => [], 'console_version' => '0.9.2', 'engines' => null])
+        ->and(ServiceCatalog::installedExtensions($state, ['@acme/installed-engine']))->toBeNull();
+
+    // A free listing with ready-built console files, so nothing else stands in the way of the install.
+    $listing                           = serviceListing('registry-demo-hello');
+    $listing['latest_release']['dist'] = ['sha256' => str_repeat('c', 64), 'built_against' => ['@fleetbase/ember-ui' => '0.5.1', '@fleetbase/ember-core' => '0.4.2']];
+    $verdict                           = function (array $extensions) use ($listing, $config) {
+        $console = ServiceCatalog::consoleState($config);
+        $state   = array_merge(ServiceCatalog::buildState([], [], [], true), ['console' => $console, 'versions' => ['console' => '0.9.2', 'extensions' => ServiceCatalog::installedExtensions($console)]]);
+
+        return ServiceCatalog::transform([...$listing, 'compat' => ['console' => '>=0.9.0', 'extensions' => $extensions]], $state)['meta']['compatibility'];
+    };
+
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0']))->toMatchArray(['verdict' => 'ready', 'reason' => 'ok', 'missing' => []])
+        ->and($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0'])['requires']['extensions'][0])->toMatchArray(['installed' => null, 'fit' => 'unknown']);
+
+    // With its extensions.json the range is checked against the real version.
+    Files::write($root . '/served/extensions.json', json_encode([['name' => '@fleetbase/fleetops-engine', 'version' => '0.6.42', 'route' => 'fleet-ops']]));
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0']))->toMatchArray(['verdict' => 'ready', 'reason' => 'ok'])
+        ->and($verdict(['@fleetbase/fleetops-engine' => '>=0.6.0'])['requires']['extensions'][0])->toMatchArray(['installed' => '0.6.42', 'fit' => 'ok']);
+
+    // Now a requirement the console does not meet is real, whether an older version or no such engine.
+    expect($verdict(['@fleetbase/fleetops-engine' => '>=0.7.0']))->toMatchArray(['verdict' => 'needs_update', 'reason' => 'extension_too_old'])
+        ->and($verdict(['@fleetbase/storefront-engine' => '>=0.4.0']))->toMatchArray(['verdict' => 'unavailable', 'reason' => 'missing_extension']);
+
+    Files::delete($root);
+});
+
+test('where the console files are: beside a configured host-modules.json, else in the console build', function () {
+    expect(InstallerConfig::fromArray(['console_path' => '/c'])->extensionsFile())->toBe('/c/dist/extensions.json')
+        ->and(InstallerConfig::fromArray(['compat' => ['host_modules' => '/srv/console/host-modules.json']])->extensionsFile())->toBe('/srv/console/extensions.json')
+        ->and(InstallerConfig::siblingUrl('http://console:4200/host-modules.json', 'extensions.json'))->toBe('http://console:4200/extensions.json')
+        ->and(InstallerConfig::siblingUrl('https://app.example.com/console/host-modules.json?v=2#top', 'extensions.json'))->toBe('https://app.example.com/console/extensions.json')
+        ->and(InstallerConfig::siblingUrl('http://console:4200', 'extensions.json'))->toBe('http://console:4200/extensions.json');
 });
 
 test('listings carry the install mode of the release an install or update would take', function () {
