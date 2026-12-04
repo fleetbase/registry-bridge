@@ -48,6 +48,26 @@ class ServiceCatalog
     ];
 
     /**
+     * Record keys only the service's detail (`GET /v1/catalog/extensions/{slug}`) can fill, by the listing key each
+     * comes from. Its lists (`GET /v1/catalog/extensions`) carry none of them, so `transform()` leaves these keys
+     * out of a list entry instead of sending them empty.
+     */
+    public const DETAIL_FIELDS = [
+        'description'        => 'description',
+        'promotional_text'   => 'promotional_text',
+        'languages'          => 'languages',
+        'primary_language'   => 'languages',
+        'website_url'        => 'website_url',
+        'repo_url'           => 'repo_url',
+        'support_url'        => 'support_url',
+        'privacy_policy_url' => 'privacy_url',
+        'tos_url'            => 'tos_url',
+        'copyright'          => 'copyright',
+        'screenshots'        => 'screenshots',
+        'versions'           => 'versions',
+    ];
+
+    /**
      * One page of Explore, mapped, with the Explore request parameters (`query`, `category`, `page`, `limit`).
      *
      * Every published listing is returned, including those whose hosting excludes this instance's kind: they
@@ -633,6 +653,11 @@ class ServiceCatalog
     /**
      * Map one service listing (summary or full) into the console's `registry-extension` shape.
      *
+     * The console keeps one record per listing and loads lists after a detail (the extension page's "More in this
+     * category" often holds the page's own extension). A key that is in the payload replaces the record's value;
+     * one that is absent leaves it alone. So a list entry carries no `DETAIL_FIELDS` key at all, and `versions` is
+     * a key of its own rather than part of `meta`, which the console replaces whole.
+     *
      * @param array<string, mixed> $listing entry from `GET /v1/catalog/extensions[/{slug}]`
      * @param array<string, mixed> $state   from `buildState()`
      *
@@ -732,6 +757,8 @@ class ServiceCatalog
             'current_bundle_version'   => $latest ?: null,
             'category'                 => $category,
             'screenshots'              => static::screenshots(Arr::get($listing, 'screenshots', [])),
+            // Published releases, newest first, for "What's new"
+            'versions'                 => array_values((array) Arr::get($listing, 'versions', [])),
             'is_installed'             => $isInstalled,
             'is_purchased'             => $isPurchased,
             'is_author'                => false,
@@ -764,6 +791,7 @@ class ServiceCatalog
                 // The plain verdict the console shows first (ready / needs_update / unavailable), the technical ranges behind it.
                 'compatibility'          => static::compatibility($blocked['code'] ?? null, $compat, static::arr($state['versions'] ?? null), $requiredNames),
                 'purchase_available'     => ($blocked['code'] ?? null) === 'licence_required' && $checkout,
+                // Read by consoles from before the top-level `versions`; like it, only the detail sends this.
                 'versions'               => array_values((array) Arr::get($listing, 'versions', [])),
                 // the time estimate in the install and uninstall dialogs: `runtime` (minutes), `build` (a rebuild)
                 'install_mode'           => static::installMode($packages['npm'], $nextDist, $console),
@@ -774,11 +802,15 @@ class ServiceCatalog
             'updated_at'               => Arr::get($listing, 'updated_at'),
         ];
 
-        // Only the service's detail carries the description; its lists do not. A list entry must not send one
-        // (not null, not the subtitle): the console keeps one record per listing, and a list loaded after the
-        // detail (the page's "More in this category") would replace the description it already has.
-        if (!array_key_exists('description', $listing)) {
-            unset($record['description']);
+        // What the listing does not carry is left out, not sent empty (not null, not `[]`, not the subtitle for a
+        // description): an empty value from a list would replace what the detail gave the console.
+        foreach (self::DETAIL_FIELDS as $key => $source) {
+            if (!array_key_exists($source, $listing)) {
+                unset($record[$key]);
+            }
+        }
+        if (!array_key_exists('versions', $listing)) {
+            unset($record['meta']['versions']);
         }
 
         return $record;

@@ -53,14 +53,14 @@ test('a listing maps into the RegistryExtension resource shape', function () {
         ->and($mapped['source'])->toBe('registry-service')
         ->and($mapped['meta']['package_names'])->toBe(['npm' => '@registry-demo/pro-engine', 'composer' => 'registry-demo/pro-api'])
         ->and($mapped['meta']['registry_host'])->toBe(RegistryServiceFake::SERVICE_URL)
-        ->and($mapped['meta']['versions'])->toHaveCount(1);
+        ->and($mapped['versions'])->toBe([['id' => 'rel_gjrc6mixp0', 'version' => '1.0.0', 'channel' => 'stable', 'published_at' => '2026-10-22T07:09:37.000000Z']])
+        ->and($mapped['meta']['versions'])->toBe($mapped['versions']);
 });
 
 test('every recorded listing maps with the keys the console reads', function () {
     $keys = [
-        'id', 'public_id', 'name', 'subtitle', 'promotional_text', 'icon_url', 'slug', 'status', 'tags', 'languages',
-        'website_url', 'repo_url', 'support_url', 'privacy_policy_url', 'tos_url', 'copyright', 'payment_required', 'price', 'sale_price',
-        'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'screenshots', 'is_installed',
+        'id', 'public_id', 'name', 'subtitle', 'icon_url', 'slug', 'status', 'tags', 'payment_required', 'price', 'sale_price',
+        'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'is_installed',
         'is_purchased', 'is_author', 'is_installable', 'installed_version', 'latest_version', 'update_available', 'source', 'meta',
         'core_extension', 'installs_count', 'updated_at',
     ];
@@ -68,24 +68,96 @@ test('every recorded listing maps with the keys the console reads', function () 
     foreach (RegistryServiceFake::body('catalog-extensions')['data'] as $listing) {
         expect(array_keys(ServiceCatalog::transform($listing)))->toContain(...$keys);
     }
+
+    // The detail adds what only it carries.
+    expect(array_keys(ServiceCatalog::transform(RegistryServiceFake::body('catalog-extension'))))->toContain(...$keys, ...array_keys(ServiceCatalog::DETAIL_FIELDS));
 });
 
-test('a list entry sends no description, so it cannot replace the one the detail gave the console', function () {
-    $detail = RegistryServiceFake::body('catalog-extension');
+test('a list entry sends nothing only the detail knows, so it cannot replace what the detail gave the console', function () {
+    $detail = array_merge(RegistryServiceFake::body('catalog-extension'), [
+        'promotional_text' => '<p>Two months free.</p>',
+        'languages'        => ['en', 'fr'],
+        'website_url'      => 'https://demo.test',
+        'repo_url'         => 'https://github.com/registry-demo/pro',
+        'support_url'      => 'https://demo.test/support',
+        'privacy_url'      => 'https://demo.test/privacy',
+        'tos_url'          => 'https://demo.test/terms',
+        'copyright'        => '© Registry Demo',
+        'screenshots'      => [['id' => 'file_1', 'url' => 'https://cdn.test/one.png', 'name' => 'one.png', 'mime' => 'image/png']],
+    ]);
     $list   = RegistryServiceFake::body('catalog-extensions')['data'];
 
-    expect(ServiceCatalog::transform($detail)['description'])->toBe('Demo listing used to exercise the npm and Composer endpoints.');
+    $full = ServiceCatalog::transform($detail);
+    expect($full['description'])->toBe('Demo listing used to exercise the npm and Composer endpoints.')
+        ->and($full['promotional_text'])->toBe('<p>Two months free.</p>')
+        ->and($full['languages'])->toBe(['en', 'fr'])
+        ->and($full['primary_language'])->toBe('en')
+        ->and($full['website_url'])->toBe('https://demo.test')
+        ->and($full['repo_url'])->toBe('https://github.com/registry-demo/pro')
+        ->and($full['support_url'])->toBe('https://demo.test/support')
+        ->and($full['privacy_policy_url'])->toBe('https://demo.test/privacy')
+        ->and($full['tos_url'])->toBe('https://demo.test/terms')
+        ->and($full['copyright'])->toBe('© Registry Demo')
+        ->and($full['screenshots'])->toHaveCount(1)
+        ->and($full['screenshots'][0]['url'])->toBe('https://cdn.test/one.png')
+        ->and($full['versions'])->toHaveCount(1)
+        ->and($full['meta']['versions'])->toHaveCount(1);
+
+    // The same listing as the catalog list sends it (it is in the recorded list too): none of those keys, at any value.
+    $entry = ServiceCatalog::transform(serviceListing('registry-demo-pro'));
+    expect($entry['id'])->toBe($full['id'])
+        ->and(array_intersect(array_keys($entry), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+        ->and($entry['meta'])->not->toHaveKey('versions');
 
     foreach ($list as $listing) {
         $mapped = ServiceCatalog::transform($listing);
 
-        expect($listing)->not->toHaveKey('description')
-            ->and($mapped)->not->toHaveKey('description')
+        expect(array_intersect(array_keys($listing), array_values(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and(array_intersect(array_keys($mapped), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and($mapped['meta'])->not->toHaveKey('versions')
             ->and($mapped)->toHaveKey('subtitle');
     }
 
-    // A detail whose description is empty still says so.
-    expect(ServiceCatalog::transform([...$detail, 'description' => null]))->toHaveKey('description', null);
+    // What the list does carry is still sent, and still replaces the record's value.
+    expect($entry)->toHaveKeys(['name', 'subtitle', 'tags', 'highlights', 'setup_steps', 'adds_to', 'category', 'is_installed', 'latest_version', 'meta']);
+});
+
+test('a detail says so when a value only it knows is empty', function () {
+    $detail = RegistryServiceFake::body('catalog-extension');
+
+    $mapped = ServiceCatalog::transform([...$detail, 'description' => null, 'languages' => [], 'screenshots' => [], 'versions' => [], 'website_url' => null]);
+    expect($mapped)->toHaveKey('description', null)
+        ->and($mapped)->toHaveKey('languages', [])
+        ->and($mapped)->toHaveKey('primary_language', null)
+        ->and($mapped)->toHaveKey('screenshots', [])
+        ->and($mapped)->toHaveKey('versions', [])
+        ->and($mapped)->toHaveKey('website_url', null)
+        ->and($mapped['meta'])->toHaveKey('versions', []);
+
+    // Each key follows its own listing key: a detail without screenshots loaded still sends the rest.
+    unset($detail['screenshots']);
+    expect(ServiceCatalog::transform($detail))->not->toHaveKey('screenshots')
+        ->toHaveKeys(['description', 'languages', 'versions']);
+});
+
+test('Installed and Purchased send list entries, which leave the detail fields alone', function () {
+    $this->service
+        ->on('GET', 'v1/catalog/extensions', 'catalog-extensions')
+        ->on('GET', 'v1/instances/me', 'instances-me-installed')
+        ->on('GET', 'v1/instances/me/updates', 'instances-me-updates');
+    $client = RegistryClient::fromConfig(RegistryServiceFake::config());
+    $config = RegistryServiceFake::config();
+
+    // A catalog listing, and an install whose listing is gone (built from the local record).
+    $installed = ServiceCatalog::installed($client, $config, [['extension_id' => 'ext_gone', 'slug' => 'gone', 'name' => 'Gone', 'npm_package' => '@acme/gone-engine', 'version' => '1.0.0']]);
+    $purchased = ServiceCatalog::purchased($client, $config);
+    expect($installed)->toHaveCount(2)
+        ->and($purchased)->toHaveCount(1);
+
+    foreach ([...$installed, ...$purchased] as $mapped) {
+        expect(array_intersect(array_keys($mapped), array_keys(ServiceCatalog::DETAIL_FIELDS)))->toBe([])
+            ->and($mapped['meta'])->not->toHaveKey('versions');
+    }
 });
 
 test('install mode: runtime only for a prebuilt dist this console can load, otherwise a rebuild', function () {
