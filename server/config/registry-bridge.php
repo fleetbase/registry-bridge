@@ -76,6 +76,11 @@ return [
             'base_url' => env('REGISTRY_RUNTIME_ENGINES_BASE_URL'),
             // The manifest served at GET ~registry/v1/engines/runtime. Default: <path>/runtime-engines.json.
             'manifest' => env('REGISTRY_RUNTIME_ENGINES_MANIFEST'),
+            // Settings this instance gives its runtime engines: a JSON object keyed by engine package, merged over each
+            // engine's built config in that manifest, e.g. {"@acme/widgets-engine": {"analytics": {"key": "pk_123"}}}.
+            // For values an engine used to read from the console build's environment. The manifest is public: no secrets.
+            // An array works here too. See RuntimeEngineSettings.
+            'config' => env('REGISTRY_RUNTIME_ENGINES_CONFIG'),
         ],
         'compat' => [
             // auto: ember-core's check-engine-compat when node and the script exist, else the PHP port. Or node, php.

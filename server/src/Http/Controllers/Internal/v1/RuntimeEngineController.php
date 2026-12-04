@@ -5,8 +5,10 @@ namespace Fleetbase\RegistryBridge\Http\Controllers\Internal\v1;
 use Fleetbase\Http\Controllers\Controller;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerConfig;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RuntimeEngineController extends Controller
@@ -38,7 +40,8 @@ class RuntimeEngineController extends Controller
      * releases). Public: the console reads it at boot, before sign-in, to
      * build its route map (ember-core utils/runtime-engines.js). When this API
      * serves the engines (no runtime_engines.base_url), each baseUrl points at
-     * `files` below, on this API's own URL.
+     * `files` below, on this API's own URL. Each engine's `config` carries this instance's settings for it
+     * (REGISTRY_RUNTIME_ENGINES_CONFIG), merged over what the engine was built with.
      */
     public function index(RuntimeEngineManifest $manifest, InstallerConfig $config): JsonResponse
     {
@@ -48,7 +51,24 @@ class RuntimeEngineController extends Controller
         // decides whether the console sets one up.
         $perOrganization = (bool) config('registry-bridge.extensions.preinstalled', false);
 
-        return new JsonResponse($manifest->toResponse($filesUrl, $perOrganization), 200, ['Cache-Control' => 'no-cache']);
+        return new JsonResponse($manifest->toResponse($filesUrl, $perOrganization, static::settings()), 200, ['Cache-Control' => 'no-cache']);
+    }
+
+    /**
+     * This instance's settings for its runtime engines. A value that cannot be read is logged once per process
+     * and the engines are served as they were built.
+     */
+    protected static function settings(): RuntimeEngineSettings
+    {
+        static $warned = false;
+
+        $settings = RuntimeEngineSettings::from(config('registry-bridge.installer.runtime_engines.config'));
+        if ($settings->error !== null && !$warned) {
+            $warned = true;
+            Log::warning('registry-bridge: REGISTRY_RUNTIME_ENGINES_CONFIG was not fully applied: ' . $settings->error . '.');
+        }
+
+        return $settings;
     }
 
     /**
