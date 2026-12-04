@@ -22,6 +22,7 @@ use Fleetbase\RegistryBridge\Support\Installer\InstallerQueue;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
 use Fleetbase\RegistryBridge\Support\Installer\NodeEngineCompat;
 use Fleetbase\RegistryBridge\Support\Installer\PhpEngineCompat;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineFetcher;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
 use Fleetbase\RegistryBridge\Support\Installer\ServiceInstallRecorder;
 use Fleetbase\RegistryBridge\Support\Installer\ServiceInstallReporter;
@@ -77,6 +78,7 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
         \Fleetbase\RegistryBridge\Console\Commands\ManageMaintenance::class,
         \Fleetbase\RegistryBridge\Console\Commands\AutoUpdateExtensions::class,
         \Fleetbase\RegistryBridge\Console\Commands\CheckCompatibility::class,
+        \Fleetbase\RegistryBridge\Console\Commands\FetchRuntimeEngines::class,
     ];
 
     /**
@@ -185,6 +187,16 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
             $config = $app->make(InstallerConfig::class);
 
             return new RuntimeEngineManifest($config->runtimeManifestFile(), $config->runtimeEnginesBaseUrl);
+        });
+
+        $this->app->bind(RuntimeEngineFetcher::class, function (Application $app) {
+            return new RuntimeEngineFetcher(
+                $app->make(InstallerConfig::class),
+                $app->make(ReleaseSource::class),
+                $app->make(ArtifactDownloader::class),
+                $app->make(RuntimeEngineManifest::class),
+                new PackageAuth(RegistryConfig::current()),
+            );
         });
 
         $this->app->singleton(InstallerJobStore::class, fn () => new InstallerJobStore(static::installerCache(), (int) config('registry-bridge.installer.job_ttl', 604800)));

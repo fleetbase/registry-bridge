@@ -44,7 +44,11 @@ class RuntimeEngineController extends Controller
     {
         $filesUrl = $config->serveRuntimeEngines ? static::filesUrl() : null;
 
-        return new JsonResponse($manifest->toResponse($filesUrl), 200, ['Cache-Control' => 'no-cache']);
+        // An image that ships its extensions has every engine for everyone; an organization's install record
+        // decides whether the console sets one up.
+        $perOrganization = (bool) config('registry-bridge.extensions.preinstalled', false);
+
+        return new JsonResponse($manifest->toResponse($filesUrl, $perOrganization), 200, ['Cache-Control' => 'no-cache']);
     }
 
     /**

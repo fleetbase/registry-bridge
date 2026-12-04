@@ -170,7 +170,7 @@ Stored settings are read per request through a short cache that is cleared whene
 | `REGISTRY_INSTALLER_CONSOLE_BUILD` | automatic | Whether the installer may rebuild the console for an extension without a prebuilt engine. Unset: only when the console is on the same host. |
 | `REGISTRY_INSTALLER_TIMEOUT` | `7200` | Seconds a job may run. |
 | `REGISTRY_INSTALLER_REQUIRE_CHECKSUMS` | `false` | Refuse a release that has no checksums. |
-| `REGISTRY_PREINSTALLED_EXTENSIONS` | `false` | For images that ship every extension already installed (Fleetbase Cloud). An install only changes the install record: nothing is queued and no code is downloaded. |
+| `REGISTRY_PREINSTALLED_EXTENSIONS` | `false` | For images that ship every extension already installed (Fleetbase Cloud). An install only changes the install record: nothing is queued and no code is downloaded. An extension the image does not carry is listed as not available. See [Images that ship their extensions](#images-that-ship-their-extensions). |
 
 Composer and pnpm get the instance's credentials through the process environment only. No `auth.json` or `.npmrc` holding a token is written.
 
@@ -184,6 +184,23 @@ A release can carry its console engine prebuilt. The installer checks it against
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
 | `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
+
+### Images that ship their extensions
+
+With `REGISTRY_PREINSTALLED_EXTENSIONS=true` nothing is installed at runtime, so the image has to carry both halves of each extension:
+
+1. **The server package**, in `api/extensions/composer.json`. The image build installs it with the rest of that Composer project.
+2. **The console half**, as a runtime engine. Run this after the Composer install, when the image is built or when the API starts:
+
+   ```bash
+   php artisan registry:fetch-engines
+   ```
+
+   For every package `api/extensions` requires, it asks the registry for the release of the installed version, downloads its ready-built console files, checks them and unpacks them into the runtime engines folder. The API then serves them and the console loads them at boot. The console needs no entry for the extension in its `package.json` and no rebuild.
+
+The command needs no database. Free public extensions need no token. Private and paid ones need the instance token: set `REGISTRY_INSTANCE_TOKEN` for the build, or run the command at start, when the registered token is available. A release with no ready-built console files is reported and skipped; `--strict` makes that fail the build.
+
+On such an image the runtime manifest marks each engine `scope: "organization"`: the console sets an engine up only for an organization that installed it (ember-core 0.4.1 or later; older consoles set it up for everyone).
 
 ### Auto-update
 
@@ -225,6 +242,7 @@ An automatic update goes through the same installer job as the Update button. A 
 | `registry:init` | Run on boot. On Cloud it registers the instance. |
 | `registry:cloud-register` | Register this API as the cloud instance. |
 | `registry:cloud-sync-installs` | Record locally what each cloud organization has installed. |
+| `registry:fetch-engines` | On an image that ships its extensions: fetch the ready-built console files of the extensions in `api/extensions`, so the API serves them as runtime engines. `--package=`, `--engine=name@version`, `--strict`, `--json`. |
 
 The install, update and uninstall commands take `--company=` on an instance with more than one organization, `--sync` to run in the current process and `--json` for the job record.
 
