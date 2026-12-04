@@ -3,6 +3,7 @@
 use Fleetbase\RegistryBridge\Support\Installer\Files;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerConfig;
 use Fleetbase\RegistryBridge\Support\RegistryClient;
+use Fleetbase\RegistryBridge\Support\RegistryConfig;
 use Fleetbase\RegistryBridge\Support\ServiceCatalog;
 use Fleetbase\RegistryBridge\Tests\Support\RegistryServiceFake;
 use Illuminate\Http\Request;
@@ -117,6 +118,56 @@ test('listings carry the install mode of the release an install or update would 
     expect($mapped['update_available'])->toBeTrue()
         ->and($mapped['meta']['install_mode'])->toBe('build')
         ->and($mapped['meta']['uninstall_mode'])->toBe('build');
+});
+
+test('a preinstalled image offers the extensions it carries and names the ones it lacks', function () {
+    $listing = serviceListing('registry-demo-hello');
+    // An API with no console beside it and no way to build one: what Fleetbase Cloud's API sees.
+    $console = ['host_versions' => null, 'built_in' => [], 'can_build' => false, 'console_version' => null];
+    $cloud   = [...ServiceCatalog::buildState([], [], [], true, RegistryConfig::KIND_CLOUD), 'console' => $console];
+
+    // Installs are real here, and this one would need a console rebuild.
+    expect(ServiceCatalog::transform($listing, $cloud)['meta']['install_blocked_code'])->toBe('needs_console_build');
+
+    // Preinstalled, and the image has the extension: an install switches it on. A console rebuild is not asked for.
+    $carried = ServiceCatalog::transform($listing, [...$cloud, 'preinstalled' => true, 'shipped_packages' => ['registry-demo/hello-api']]);
+    expect($carried['is_installable'])->toBeTrue()
+        ->and($carried['meta']['install_blocked_code'])->toBeNull()
+        ->and($carried['meta']['compatibility']['verdict'])->toBe('ready');
+
+    // Preinstalled, and the image lacks it: Fleetbase Cloud has not added it yet.
+    $lacking = ServiceCatalog::transform($listing, [...$cloud, 'preinstalled' => true, 'shipped_packages' => []]);
+    expect($lacking['is_installable'])->toBeFalse()
+        ->and($lacking['meta']['install_blocked_code'])->toBe('not_on_cloud')
+        ->and($lacking['meta']['install_blocked_reason'])->toBe("This extension hasn't been added to Fleetbase Cloud yet.")
+        ->and($lacking['meta']['compatibility'])->toMatchArray(['verdict' => 'unavailable', 'reason' => 'not_on_cloud']);
+
+    // The same on a self-hosted image built with its extensions.
+    $selfHosted = [...ServiceCatalog::buildState([], [], [], true), 'console' => $console, 'preinstalled' => true, 'shipped_packages' => []];
+    expect(ServiceCatalog::transform($listing, $selfHosted)['meta']['install_blocked_code'])->toBe('not_shipped');
+
+    // A paid extension the image lacks is not offered for sale; one it carries is.
+    $selling = [...ServiceCatalog::buildState([], [], [], true, RegistryConfig::KIND_CLOUD, true), 'console' => $console, 'preinstalled' => true];
+    $pro     = serviceListing('registry-demo-pro');
+    expect(ServiceCatalog::transform($pro, [...$selling, 'shipped_packages' => []])['meta'])->toMatchArray(['install_blocked_code' => 'not_on_cloud', 'purchase_available' => false])
+        ->and(ServiceCatalog::transform($pro, [...$selling, 'shipped_packages' => ['registry-demo/pro-api']])['meta'])->toMatchArray(['install_blocked_code' => 'licence_required', 'purchase_available' => true]);
+
+    // Already switched on: nothing to block.
+    $installed = [...registeredState(), 'console' => $console, 'preinstalled' => true, 'shipped_packages' => []];
+    expect(ServiceCatalog::transform($listing, $installed)['meta']['install_blocked_code'])->toBeNull();
+});
+
+test('an image carries an extension by its server package, or by its engine when it has none', function () {
+    $console = ['host_versions' => null, 'built_in' => ['@acme/built-engine'], 'can_build' => false, 'console_version' => null];
+
+    expect(ServiceCatalog::shipped(['npm' => '@acme/a-engine', 'composer' => 'acme/a-api'], $console, ['acme/a-api']))->toBeTrue()
+        ->and(ServiceCatalog::shipped(['npm' => '@acme/a-engine', 'composer' => 'acme/a-api'], $console, ['acme/other-api']))->toBeFalse()
+        // looked up for real: Composer knows what is installed, core's vendor and api/extensions alike
+        ->and(ServiceCatalog::shipped(['npm' => null, 'composer' => 'illuminate/support'], $console))->toBeTrue()
+        ->and(ServiceCatalog::shipped(['npm' => '@acme/a-engine', 'composer' => 'acme/not-installed-api'], $console))->toBeFalse()
+        // an engine-only extension: built into the console
+        ->and(ServiceCatalog::shipped(['npm' => '@acme/built-engine', 'composer' => null], $console))->toBeTrue()
+        ->and(ServiceCatalog::shipped(['npm' => null, 'composer' => null], $console))->toBeFalse();
 });
 
 test('an installed free extension shows its update from the instance API', function () {

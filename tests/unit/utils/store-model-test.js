@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { MONOGRAM_COLORS, buttonState, monogram, progressOf, verdictOf } from '@fleetbase/registry-bridge-engine/utils/store-model';
+import { MONOGRAM_COLORS, buttonState, monogram, progressOf, unavailableKey, verdictOf } from '@fleetbase/registry-bridge-engine/utils/store-model';
 
 const listing = (attrs = {}, meta = {}) => ({ source: 'registry-service', is_installable: true, ...attrs, meta: { source: 'registry-service', ...meta } });
 const verdict = (code, reason = 'ok') => ({ compatibility: { verdict: code, reason } });
@@ -30,6 +30,14 @@ module('Unit | Utility | store-model', function () {
         assert.strictEqual(buttonState(listing({ is_installed: true, update_available: true, latest_version: '1.3.0' })).kind, 'update');
         assert.strictEqual(buttonState(listing({}, verdict('needs_update', 'console_too_old'))).kind, 'blocked');
         assert.strictEqual(buttonState(listing({ is_installable: false }, { install_blocked_code: 'hosting', ...verdict('unavailable', 'hosting') })).kind, 'unavailable');
+    });
+
+    test('an extension Fleetbase Cloud has not added yet gets its own words', function (assert) {
+        const record = listing({ is_installable: false }, { install_blocked_code: 'not_on_cloud', ...verdict('unavailable', 'not_on_cloud') });
+        assert.strictEqual(buttonState(record).kind, 'unavailable', 'the button is still the disabled "unavailable" one');
+        assert.strictEqual(unavailableKey(record), 'not_on_cloud');
+        assert.strictEqual(unavailableKey(listing({ is_installable: false }, { install_blocked_code: 'hosting' })), 'unavailable');
+        assert.strictEqual(unavailableKey(), 'unavailable');
     });
 
     test('a running install turns any button into progress, an uninstall does not', function (assert) {

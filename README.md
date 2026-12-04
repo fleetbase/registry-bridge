@@ -49,7 +49,7 @@ It is included with Fleetbase Cloud and with self-hosted Fleetbase. Version 0.3 
 - **Discover** shows featured extensions, categories and search, as cards or a list.
 - **Extension pages** show screenshots, highlights, setup steps, release notes, links and the publisher.
 - **Installed**, **Updates** and **Purchased** list what the organization has, what can be updated and what it has bought.
-- Every extension carries a compatibility verdict for this instance: *Works with your Fleetbase*, *Needs a Fleetbase update* or *Not available for your setup*. An extension that can't be installed stays listed, with the reason.
+- Every extension carries a compatibility verdict for this instance: *Works with your Fleetbase*, *Needs a Fleetbase update* or *Not available here* (on Fleetbase Cloud, *Not on Fleetbase Cloud yet* for an extension the cloud has not added). An extension that can't be installed stays listed, with the reason.
 - One button follows the extension's state: Get, Buy, the install progress, Open or Update.
 
 ### Installing, updating and removing

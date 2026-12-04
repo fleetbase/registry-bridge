@@ -50,6 +50,15 @@ module('Unit | Utility | extension-state', function () {
         assert.strictEqual(cardState(listing({ is_installable: false }, { install_blocked_code: 'no_release', install_blocked_reason: 'No release.' })), 'unavailable');
     });
 
+    test('a listing Fleetbase Cloud has not added yet says so, not "unavailable"', function (assert) {
+        const reason = "This extension hasn't been added to Fleetbase Cloud yet.";
+        const model = cardModel(listing({ is_installable: false }, { install_blocked_code: 'not_on_cloud', install_blocked_reason: reason }));
+
+        assert.strictEqual(model.state, 'unavailable');
+        assert.deepEqual(model.badges[0], { label: { key: 'registry-bridge.card.not-on-cloud', params: {} }, status: 'warning', help: reason });
+        assert.strictEqual(cardState(listing({ is_installable: false }, { install_blocked_code: 'not_shipped', install_blocked_reason: 'Not included.' })), 'unavailable');
+    });
+
     test('card models carry the price badge, state badges and the footer action', function (assert) {
         const update = cardModel(listing({ is_installed: true, update_available: true, installed_version: '1.8.0', latest_version: '2.0.0' }));
         assert.deepEqual(

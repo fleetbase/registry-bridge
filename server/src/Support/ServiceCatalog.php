@@ -2,11 +2,13 @@
 
 namespace Fleetbase\RegistryBridge\Support;
 
+use Composer\InstalledVersions;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use Fleetbase\RegistryBridge\Exceptions\RegistryException;
 use Fleetbase\RegistryBridge\Support\Installer\Files;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerConfig;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
 use Fleetbase\Support\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -287,7 +289,9 @@ class ServiceCatalog
         $state['receipts'] = ServiceReceipts::all($config);
         $state['error']    = $error;
         $state['console']  = app()->bound(InstallerConfig::class) ? static::consoleState(app(InstallerConfig::class)) : null;
-        $state['versions'] = [
+        // Fleetbase Cloud: extensions ship in the image, and an install only switches one on.
+        $state['preinstalled'] = app()->bound('config') && (bool) config('registry-bridge.extensions.preinstalled', false);
+        $state['versions']     = [
             'api'        => InstanceRegistration::detectApiVersion(),
             'console'    => $state['console']['console_version'] ?? InstanceRegistration::detectConsoleVersion(static::consolePath()),
             'extensions' => static::installedExtensions($state['console'], $state['local_packages']),
@@ -400,6 +404,38 @@ class ServiceCatalog
     }
 
     /**
+     * Whether a preinstalled image carries an extension: its Composer package is installed in this API (core's
+     * vendor or api/extensions), or, for an extension with no server package, its engine is built into the console
+     * or is one of the runtime engines this API serves. An install on such an image only records that the
+     * extension is switched on, so one the image lacks must not be offered.
+     *
+     * @param array{npm: string|null, composer: string|null}                                      $packages
+     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>}|null $console  null when unknown
+     * @param array<int, string>|null                                                             $shipped  package names to use instead of looking (tests)
+     */
+    public static function shipped(array $packages, ?array $console, ?array $shipped = null): bool
+    {
+        $composer = static::str($packages['composer'] ?? null);
+        $npm      = static::str($packages['npm'] ?? null);
+
+        if ($shipped !== null) {
+            return count(array_intersect(array_filter([$composer, $npm]), $shipped)) > 0;
+        }
+        if ($composer !== '') {
+            return class_exists(InstalledVersions::class) && InstalledVersions::isInstalled($composer);
+        }
+
+        if ($npm === '') {
+            return false;
+        }
+        if ($console !== null && in_array($npm, (array) ($console['built_in'] ?? []), true)) {
+            return true;
+        }
+
+        return app()->bound(RuntimeEngineManifest::class) && app(RuntimeEngineManifest::class)->has($npm);
+    }
+
+    /**
      * How the installer will most likely install a release, for the console's time estimate: `runtime` when it
      * has a prebuilt dist this console can load (a host-modules.json, the same ember-ui and ember-core minor, the
      * engine not already built in), `build` when it needs a console rebuild, `server` without an engine. The
@@ -481,7 +517,7 @@ class ServiceCatalog
         $mismatched = array_values(array_filter($required, fn (array $e) => in_array($e['fit'], ['older', 'newer'], true)));
         $verdict    = fn (string $verdict, string $reason) => ['verdict' => $verdict, 'reason' => $reason, 'requires' => $requires, 'current' => $current, 'missing' => $missing, 'mismatched' => $mismatched];
 
-        if (in_array($blockedCode, ['hosting', 'no_release', 'not_registered', 'needs_console_build'], true)) {
+        if (in_array($blockedCode, ['hosting', 'no_release', 'not_registered', 'needs_console_build', 'not_on_cloud', 'not_shipped'], true)) {
             return $verdict('unavailable', $blockedCode);
         }
 
@@ -645,9 +681,18 @@ class ServiceCatalog
 
         $checkout      = (bool) ($state['checkout'] ?? false);
         $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout);
-        // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
-        if ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
+        if (($state['preinstalled'] ?? false) === true) {
+            // A preinstalled image never downloads or builds anything, so a console rebuild is not the question:
+            // the extension can be switched on if the image carries it, and not at all if it does not. That comes
+            // before a licence to buy: nobody should pay for an extension this image cannot run.
+            if (($blocked === null || $blocked['code'] === 'licence_required') && !$isInstalled && !static::shipped($packages, $console, is_array($state['shipped_packages'] ?? null) ? $state['shipped_packages'] : null)) {
+                $blocked = $kind === RegistryConfig::KIND_CLOUD
+                    ? ['code' => 'not_on_cloud', 'reason' => "This extension hasn't been added to Fleetbase Cloud yet."]
+                    : ['code' => 'not_shipped', 'reason' => "This extension isn't included in this Fleetbase installation. Ask whoever runs your Fleetbase to add it."];
+            }
+        } elseif ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
             && static::installMode($packages['npm'], $nextDist, $console) === 'build') {
+            // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
             $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own."];
         }
         $blockedReason = $blocked['reason'] ?? null;

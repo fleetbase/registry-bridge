@@ -113,6 +113,7 @@ registry-bridge:
     view-details: Xem chi tiết
     install: Cài đặt
     unavailable: Không khả dụng tại đây
+    not-on-cloud: "Chưa có trên Cloud"
   purchase:
     title: "Mua {name}"
     your-organization: tổ chức của bạn trên registry
@@ -203,7 +204,8 @@ registry-bridge:
     verdicts:
       ready: Sẵn sàng cài đặt
       needs_update: Cần cập nhật Fleetbase trước
-      unavailable: Không khả dụng với cấu hình của bạn
+      unavailable: "Không khả dụng tại đây"
+      not_on_cloud: "Chưa có trên Fleetbase Cloud"
     reasons:
       ok: Tương thích với phiên bản Fleetbase bạn đang dùng.
       core_too_old: Tiện ích này cần phiên bản Fleetbase mới hơn. Hãy nhờ quản trị viên cập nhật Fleetbase rồi cài đặt.
@@ -215,6 +217,8 @@ registry-bridge:
       no_release: Tiện ích này chưa có phiên bản nào để cài đặt.
       not_registered: Hãy kết nối Fleetbase này với kho tiện ích để cài đặt tiện ích.
       needs_console_build: "Tiện ích này cần dựng lại bảng điều khiển, việc mà Fleetbase này không tự làm được. Hãy hỏi người quản lý Fleetbase của bạn."
+      not_on_cloud: "Tiện ích này chưa được thêm vào Fleetbase Cloud."
+      not_shipped: "Tiện ích này không có sẵn trong bản cài đặt Fleetbase này. Hãy nhờ người quản lý Fleetbase của bạn thêm vào."
       default-ready: Tương thích với Fleetbase của bạn.
       default-needs_update: Cần cập nhật Fleetbase trước khi cài tiện ích này.
       default-unavailable: Không thể cài tiện ích này trên Fleetbase này.
@@ -235,11 +239,13 @@ registry-bridge:
       update: Cập nhật
       blocked: Chưa thể cài
       unavailable: Không khả dụng
+      not_on_cloud: "Chưa có trên Cloud"
       registration: Chưa kết nối
       unauthorized: Hỏi quản trị viên
       hint:
         blocked: Cần phiên bản Fleetbase mới hơn. Hãy nhờ người quản lý Fleetbase cập nhật.
-        unavailable: Tiện ích này không khả dụng cho thiết lập của bạn.
+        unavailable: "Tiện ích này không khả dụng tại đây."
+        not_on_cloud: "Tiện ích này chưa được thêm vào Fleetbase Cloud."
         registration: Hãy kết nối Fleetbase này với kho tiện ích trước.
         unauthorized: Vai trò của bạn không thể cài tiện ích. Hãy hỏi quản trị viên.
     verdict:
@@ -249,11 +255,13 @@ registry-bridge:
       inline:
         ready: Hoạt động với Fleetbase của bạn
         needs_update: Cần cập nhật Fleetbase
-        unavailable: Không khả dụng cho thiết lập của bạn
+        unavailable: "Không khả dụng tại đây"
+        not_on_cloud: "Chưa có trên Fleetbase Cloud"
       short:
         ready: Hoạt động với bạn
         needs_update: Cần cập nhật
         unavailable: Không khả dụng
+        not_on_cloud: "Chưa có trên Cloud"
     nav:
       label: Tiện ích
       discover: Khám phá

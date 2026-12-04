@@ -13,12 +13,24 @@ export const VERDICTS = {
  * Reason codes the server sends (ServiceCatalog::compatibility) that have
  * their own sentence; anything else falls back to the verdict's default.
  */
-export const REASONS = ['ok', 'core_too_old', 'console_too_old', 'core_too_new', 'console_too_new', 'hosting', 'no_release', 'not_registered', 'needs_console_build'];
+export const REASONS = [
+    'ok',
+    'core_too_old',
+    'console_too_old',
+    'core_too_new',
+    'console_too_new',
+    'hosting',
+    'no_release',
+    'not_registered',
+    'needs_console_build',
+    'not_on_cloud',
+    'not_shipped',
+];
 
 /**
  * "Can I install this?" for an extension, in plain words first: a verdict
  * label (Ready to install / Needs a Fleetbase update first / Not available
- * for your setup) and one sentence why. The version ranges and this
+ * here, or Not on Fleetbase Cloud yet) and one sentence why. The version ranges and this
  * instance's versions are kept as `technical` lines for a details view.
  *
  * Reads `meta.compatibility`; listings from an API without it fall back to
@@ -59,7 +71,8 @@ export default function compatibilityVerdict(intl, extension) {
 
     return {
         verdict,
-        label: t(`verdicts.${verdict}`),
+        // Fleetbase Cloud has not added it yet: say that rather than the general "not available"
+        label: t(`verdicts.${reason === 'not_on_cloud' ? 'not_on_cloud' : verdict}`),
         reason: t(`reasons.${reason}`),
         ...VERDICTS[verdict],
         technical,
