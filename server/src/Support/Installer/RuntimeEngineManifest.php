@@ -97,11 +97,17 @@ class RuntimeEngineManifest
      * and the console sets it up only for an organization that installed it (a preinstalled image, where an
      * install is a record per organization). Without it an engine is on for the whole instance.
      *
+     * With `$settings` each engine's `config` has this instance's settings merged over what the engine was built
+     * with (RuntimeEngineSettings). The stored entries are not changed.
+     *
      * @return array{engines: array<int, array<string, mixed>>}
      */
-    public function toResponse(?string $filesUrl = null, bool $perOrganization = false): array
+    public function toResponse(?string $filesUrl = null, bool $perOrganization = false, ?RuntimeEngineSettings $settings = null): array
     {
         $engines = $this->all();
+        if ($settings !== null && !$settings->isEmpty()) {
+            $engines = array_map(fn (array $engine) => $settings->apply($engine), $engines);
+        }
         if ($perOrganization) {
             $engines = array_map(fn (array $engine) => [...$engine, 'scope' => 'organization'], $engines);
         }

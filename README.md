@@ -184,6 +184,7 @@ A release can carry its console engine prebuilt. The installer checks it against
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
 | `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
+| `REGISTRY_RUNTIME_ENGINES_CONFIG` | none | Settings this instance gives its runtime engines: a JSON object keyed by engine package. See [Settings for a runtime engine](#settings-for-a-runtime-engine). |
 
 ### Images that ship their extensions
 
@@ -201,6 +202,23 @@ With `REGISTRY_PREINSTALLED_EXTENSIONS=true` nothing is installed at runtime, so
 The command needs no database. Free public extensions need no token. Private and paid ones need the instance token: set `REGISTRY_INSTANCE_TOKEN` for the build, or run the command at start, when the registered token is available. A release with no ready-built console files is reported and skipped; `--strict` makes that fail the build.
 
 On such an image the runtime manifest marks each engine `scope: "organization"`: the console sets an engine up only for an organization that installed it (ember-core 0.4.1 or later; older consoles set it up for everyone).
+
+### Settings for a runtime engine
+
+An engine built into the console can read values from the console build's environment in its `config/environment.js`: an analytics key, a price id. Ready-built console files are built once for the registry, so they hold none of those values, and the values differ between instances anyway.
+
+`REGISTRY_RUNTIME_ENGINES_CONFIG` supplies them. It is a JSON object keyed by engine package. Each engine's part is merged over the config the engine was built with, in the manifest the console reads at boot (`GET ~registry/v1/engines/runtime`), and the engine's `config/environment` then returns the result:
+
+```bash
+REGISTRY_RUNTIME_ENGINES_CONFIG='{"@acme/widgets-engine": {"analytics": {"key": "pk_123"}, "prices": {"annual": "price_1"}}}'
+```
+
+- Objects merge key by key. Any other value (a string, a number, `null`, a list) replaces what the engine was built with.
+- The keys are the ones in the engine's `config/environment.js`. `GET ~registry/v1/engines/runtime` shows each engine's `config` as the console gets it, so that is where to check the result.
+- **That manifest is public and read before sign-in.** Put only values a browser may see here: publishable keys and ids, never a secret.
+- A value that is not valid JSON, or an entry that is not an engine package with an object of settings, is left out and logged once (`REGISTRY_RUNTIME_ENGINES_CONFIG was not fully applied`). The engines are then served as they were built.
+- The console needs `@fleetbase/ember-core` 0.4.2 or later. Before that, a runtime engine used the config inside its own files and ignored the manifest's.
+- It does not apply to an engine built into the console, which keeps the config of its build.
 
 ### Auto-update
 

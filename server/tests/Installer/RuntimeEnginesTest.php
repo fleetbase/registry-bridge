@@ -12,6 +12,7 @@ use Fleetbase\RegistryBridge\Support\Installer\OutputProgress;
 use Fleetbase\RegistryBridge\Support\Installer\PhpEngineCompat;
 use Fleetbase\RegistryBridge\Support\Installer\ProcessResult;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineSettings;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\FakeProcessRunner;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\InstallerSandbox;
 
@@ -181,6 +182,59 @@ test('served by the API, each engine points at its files under the API with its 
         ->and($manifest->servedFile($root, '@fleetbase/pallet-engine/0.0.2/../../secret.txt'))->toBeNull('leaves the folder')
         ->and($manifest->servedFile($root, '@fleetbase/pallet-engine/0.0.2/assets'))->toBeNull('a directory')
         ->and($manifest->servedFile($root, '@fleetbase/pallet-engine/0.0.2'))->toBeNull('no file');
+});
+
+test('this instance\'s settings are merged over the config an engine was built with', function () {
+    $manifest = new RuntimeEngineManifest($this->sandbox->root . '/runtime/runtime-engines.json');
+    $built    = ['modulePrefix' => '@acme/widgets-engine', 'analytics' => ['enabled' => true, 'key' => null, 'host' => 'https://a.test'], 'prices' => ['annual' => null, 'monthly' => null], 'locales' => ['en', 'fr']];
+    $manifest->put(['name' => '@acme/widgets-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js', 'config' => $built]]);
+    $manifest->put(['name' => '@acme/other-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js', 'config' => ['modulePrefix' => '@acme/other-engine']]]);
+    $manifest->put(['name' => 'plain-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js']]);
+
+    // As the environment variable gives it: one JSON object keyed by engine package.
+    $settings = RuntimeEngineSettings::from((string) json_encode([
+        '@acme/widgets-engine' => ['analytics' => ['key' => 'pk_123', 'enabled' => false], 'prices' => ['annual' => 'price_1'], 'locales' => ['de'], 'support' => ['chat' => 'app_1']],
+        'plain-engine'         => ['feature' => true],
+        '@acme/not-installed'  => ['x' => 1],
+    ]));
+    expect($settings->error)->toBeNull()
+        ->and($settings->engines())->toBe(['@acme/widgets-engine', 'plain-engine', '@acme/not-installed']);
+
+    $engines = array_column($manifest->toResponse('http://api.test/files', true, $settings)['engines'], null, 'name');
+    expect($engines['@acme/widgets-engine']['config'])->toBe([
+        'modulePrefix' => '@acme/widgets-engine',
+        'analytics'    => ['enabled' => false, 'key' => 'pk_123', 'host' => 'https://a.test'],
+        'prices'       => ['annual' => 'price_1', 'monthly' => null],
+        'locales'      => ['de'],
+        'support'      => ['chat' => 'app_1'],
+    ], 'objects merge key by key, a list replaces')
+        ->and($engines['@acme/widgets-engine'])->toMatchArray(['scope' => 'organization', 'baseUrl' => 'http://api.test/files/@acme/widgets-engine/1.0.0/'])
+        ->and($engines['@acme/other-engine']['config'])->toBe(['modulePrefix' => '@acme/other-engine'], 'an engine with no settings is served as built')
+        ->and($engines['plain-engine']['config'])->toBe(['feature' => true], 'an engine built without a config gets one')
+        ->and(array_keys($engines))->toBe(['@acme/other-engine', '@acme/widgets-engine', 'plain-engine'], 'settings add no engine')
+        ->and($manifest->get('@acme/widgets-engine')['config'])->toBe($built, 'the stored entry is unchanged')
+        ->and($manifest->toResponse()['engines'][1]['config'])->toBe($built, 'and nothing changes without settings');
+});
+
+test('runtime engine settings are read from an array or JSON, and a bad value is reported, not served', function () {
+    expect(RuntimeEngineSettings::from(null)->isEmpty())->toBeTrue()
+        ->and(RuntimeEngineSettings::from('')->error)->toBeNull()
+        ->and(RuntimeEngineSettings::from(['@acme/widgets-engine' => ['a' => ['b' => 1]]])->apply(['name' => '@acme/widgets-engine', 'config' => ['a' => ['c' => 2]]])['config'])->toBe(['a' => ['c' => 2, 'b' => 1]]);
+
+    $notJson = RuntimeEngineSettings::from('{"@acme/widgets-engine": ');
+    expect($notJson->isEmpty())->toBeTrue()
+        ->and($notJson->error)->toContain('not valid JSON');
+
+    expect(RuntimeEngineSettings::from('"a string"')->error)->toContain('JSON object keyed by engine package')
+        ->and(RuntimeEngineSettings::from('[{"analytics": {}}]')->error)->toContain('JSON object keyed by engine package');
+
+    // Entries that are not an engine with an object of settings are left out and named; the rest still apply.
+    $mixed = RuntimeEngineSettings::from('{"@acme/widgets-engine": {"a": 1}, "Not A Package": {"a": 1}, "@acme/other-engine": "x", "plain-engine": [1, 2]}');
+    expect($mixed->engines())->toBe(['@acme/widgets-engine'])
+        ->and($mixed->error)->toContain('Not A Package, @acme/other-engine, plain-engine');
+
+    // A scalar replaces an object and an object replaces a scalar; null is a value.
+    expect(RuntimeEngineSettings::merge(['a' => ['b' => 1], 'c' => 'x', 'd' => 1], ['a' => 'off', 'c' => ['y' => 1], 'd' => null]))->toBe(['a' => 'off', 'c' => ['y' => 1], 'd' => null]);
 });
 
 test('without a runtime engines base URL the API serves the engines; with one the console does', function () {
