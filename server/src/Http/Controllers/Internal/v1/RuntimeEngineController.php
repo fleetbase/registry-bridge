@@ -40,12 +40,12 @@ class RuntimeEngineController extends Controller
      * releases). Public: the console reads it at boot, before sign-in, to
      * build its route map (ember-core utils/runtime-engines.js). When this API
      * serves the engines (no runtime_engines.base_url), each baseUrl points at
-     * `files` below, on this API's own URL. Each engine's `config` carries this instance's settings for it
+     * `files` below, on this API's public URL (see filesUrl()). Each engine's `config` carries this instance's settings for it
      * (REGISTRY_RUNTIME_ENGINES_CONFIG), merged over what the engine was built with.
      */
     public function index(RuntimeEngineManifest $manifest, InstallerConfig $config): JsonResponse
     {
-        $filesUrl = $config->serveRuntimeEngines ? static::filesUrl() : null;
+        $filesUrl = $config->serveRuntimeEngines ? static::filesUrl($config) : null;
 
         // An image that ships its extensions has every engine for everyone; an organization's install record
         // decides whether the console sets one up.
@@ -72,15 +72,17 @@ class RuntimeEngineController extends Controller
     }
 
     /**
-     * The public URL of `files` below. APP_URL first: behind the Docker httpd proxy the request's Host header has no
-     * port (`localhost` for `localhost:8000`), so `url()` alone would point the console at the wrong origin.
+     * The public URL of `files` below: REGISTRY_RUNTIME_ENGINES_FILES_URL when set (an API behind a path prefix,
+     * where APP_URL is not the API's public URL), else APP_URL plus the route. APP_URL before the request: behind
+     * the Docker httpd proxy the request's Host header has no port (`localhost` for `localhost:8000`), so `url()`
+     * alone would point the console at the wrong origin.
      */
-    public static function filesUrl(): string
+    public static function filesUrl(?InstallerConfig $config = null): string
     {
-        $path = trim((string) config('registry-bridge.api.routing.prefix', '~registry'), '/') . '/v1/engines/files';
-        $root = rtrim((string) config('app.url'), '/');
+        $prefix = (string) config('registry-bridge.api.routing.prefix', '~registry');
+        $config ??= app(InstallerConfig::class);
 
-        return $root !== '' ? $root . '/' . $path : url($path);
+        return $config->servedFilesUrl((string) config('app.url'), $prefix) ?? url(InstallerConfig::filesRoute($prefix));
     }
 
     /**
