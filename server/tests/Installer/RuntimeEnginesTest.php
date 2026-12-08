@@ -1,5 +1,6 @@
 <?php
 
+use Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\RuntimeEngineController;
 use Fleetbase\RegistryBridge\Support\Installer\Artifact;
 use Fleetbase\RegistryBridge\Support\Installer\ArtifactDownloader;
 use Fleetbase\RegistryBridge\Support\Installer\Checksum;
@@ -15,6 +16,8 @@ use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineSettings;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\FakeProcessRunner;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\InstallerSandbox;
+use Illuminate\Config\Repository as Config;
+use Illuminate\Container\Container;
 
 beforeEach(function () {
     $this->sandbox = new InstallerSandbox();
@@ -251,3 +254,59 @@ test('without a runtime engines base URL the API serves the engines; with one th
         ->and(InstallerConfig::fromArray(['compat' => ['host_modules' => '/h.json']])->hostModulesFile())->toBe('/h.json');
 });
 
+test('the engine files URL is APP_URL plus the route unless the instance sets its own', function () {
+    // Unset, or blank as an empty environment variable gives it: APP_URL plus the route, as before the setting.
+    foreach ([[], ['files_url' => null], ['files_url' => ''], ['files_url' => '  '], ['files_url' => '/']] as $unset) {
+        $config = InstallerConfig::fromArray(['runtime_engines' => $unset]);
+        expect($config->runtimeEnginesFilesUrl)->toBeNull()
+            ->and($config->servedFilesUrl('https://example.com'))->toBe('https://example.com/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl('https://example.com/'))->toBe('https://example.com/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl('http://localhost:8000', '/int/~registry/'))->toBe('http://localhost:8000/int/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl(''))->toBeNull('no APP_URL: the caller uses the request')
+            ->and($config->servedFilesUrl(null))->toBeNull();
+    }
+
+    // An API under a path the proxy strips (https://example.com/api, APP_URL the site root): the setting wins.
+    $prefixed = InstallerConfig::fromArray(['runtime_engines' => ['files_url' => 'https://example.com/api/~registry/v1/engines/files']]);
+    expect($prefixed->serveRuntimeEngines)->toBeTrue('the API still serves the engines')
+        ->and($prefixed->runtimeEnginesFilesUrl)->toBe('https://example.com/api/~registry/v1/engines/files')
+        ->and($prefixed->servedFilesUrl('https://example.com'))->toBe('https://example.com/api/~registry/v1/engines/files')
+        ->and($prefixed->servedFilesUrl(''))->toBe('https://example.com/api/~registry/v1/engines/files');
+
+    // Trailing slashes and spaces are dropped, so an engine's baseUrl has exactly one slash at each joint.
+    foreach (['https://example.com/api/~registry/v1/engines/files/', ' https://example.com/api/~registry/v1/engines/files// '] as $value) {
+        expect(InstallerConfig::fromArray(['runtime_engines' => ['files_url' => $value]])->servedFilesUrl('https://example.com'))
+            ->toBe('https://example.com/api/~registry/v1/engines/files');
+    }
+
+    // A path on the console's own origin is kept as it is.
+    expect(InstallerConfig::fromArray(['runtime_engines' => ['files_url' => '/api/~registry/v1/engines/files/']])->servedFilesUrl('https://example.com'))
+        ->toBe('/api/~registry/v1/engines/files');
+
+    $manifest = new RuntimeEngineManifest($this->sandbox->root . '/runtime/runtime-engines.json');
+    $manifest->put(['name' => '@acme/widgets-engine', 'version' => '1.2.0', 'runtime' => ['routes' => 'routes.js']]);
+    expect($manifest->toResponse($prefixed->servedFilesUrl('https://example.com'))['engines'][0]['baseUrl'])
+        ->toBe('https://example.com/api/~registry/v1/engines/files/@acme/widgets-engine/1.2.0/');
+
+    // When the console serves the files (base_url), nothing is served from the API and the setting has no part.
+    expect(InstallerConfig::fromArray(['runtime_engines' => ['base_url' => '/engines-dist/', 'files_url' => 'https://example.com/api/files']])->serveRuntimeEngines)->toBeFalse();
+});
+
+test('the runtime manifest endpoint builds the files URL from the instance\'s config', function () {
+    $container = new Container();
+    $container->instance('config', new Config(['app' => ['url' => 'https://example.com/'], 'registry-bridge' => ['api' => ['routing' => ['prefix' => '~registry']]]]));
+    Container::setInstance($container);
+
+    try {
+        $container->instance(InstallerConfig::class, InstallerConfig::fromArray([]));
+        expect(RuntimeEngineController::filesUrl())->toBe('https://example.com/~registry/v1/engines/files');
+
+        $prefixed = InstallerConfig::fromArray(['runtime_engines' => ['files_url' => 'https://example.com/api/~registry/v1/engines/files/']]);
+        $container->instance(InstallerConfig::class, $prefixed);
+        expect(RuntimeEngineController::filesUrl())->toBe('https://example.com/api/~registry/v1/engines/files')
+            ->and(RuntimeEngineController::filesUrl($prefixed))->toBe('https://example.com/api/~registry/v1/engines/files')
+            ->and(RuntimeEngineController::filesUrl(InstallerConfig::fromArray([])))->toBe('https://example.com/~registry/v1/engines/files');
+    } finally {
+        Container::setInstance(null);
+    }
+});

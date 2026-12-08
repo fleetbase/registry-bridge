@@ -181,6 +181,7 @@ A release can carry its console engine prebuilt. The installer checks it against
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `REGISTRY_RUNTIME_ENGINES_BASE_URL` | none | Unset: the API serves the engine files at `~registry/v1/engines/files`, so the console needs no access to the folder. Set (for example `/engines-dist/`) when the console serves the folder itself. |
+| `REGISTRY_RUNTIME_ENGINES_FILES_URL` | `APP_URL` + `/~registry/v1/engines/files` | The public URL of the engine files the API serves. Set it when `APP_URL` is not where the console reaches the API, such as an API under a path the proxy strips: `https://example.com/api/~registry/v1/engines/files` for an API at `https://example.com/api` with `APP_URL=https://example.com`. A path on the console's own origin works too (`/api/~registry/v1/engines/files`). Not used when `REGISTRY_RUNTIME_ENGINES_BASE_URL` is set. |
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
 | `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. The API also reads `extensions.json` from the same folder or URL base: see below. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
