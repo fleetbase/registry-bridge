@@ -9,6 +9,7 @@ use Fleetbase\RegistryBridge\Exceptions\RegistryException;
 use Fleetbase\RegistryBridge\Exceptions\RegistryServiceException;
 use Fleetbase\RegistryBridge\Http\Requests\AutoUpdatePolicyRequest;
 use Fleetbase\RegistryBridge\Models\RegistryServiceInstall;
+use Fleetbase\RegistryBridge\Support\AutoRegistration;
 use Fleetbase\RegistryBridge\Support\AutoUpdate\UpdatePolicy;
 use Fleetbase\RegistryBridge\Support\InstanceRegistration;
 use Fleetbase\RegistryBridge\Support\RegistryClient;
@@ -98,9 +99,24 @@ class RegistryExtensionController extends Controller
 
         $maintenance = $config->maintenance();
 
+        // An admin opening Extensions is one of the moments a self-hosted instance registers itself, after this
+        // response and only when there is something to do; it never fails or delays the page.
+        try {
+            if (AutoRegistration::due(AutoRegistration::TRIGGER_ADMIN, $config) && request()->user()?->isAdmin()) {
+                AutoRegistration::later(AutoRegistration::TRIGGER_ADMIN);
+            }
+        } catch (\Throwable $e) {
+            // The context is still served
+        }
+
         return response()->json([
             'service_url'        => $config->serviceUrl(),
             'registered'         => $config->isRegistered(),
+            // False while an instance that registered itself waits for its owner to confirm it with the registry:
+            // free extensions install, buying waits. `owner_status` is `confirmed`, `pending` (a link is out) or `none`.
+            'linked'             => $config->isRegistered() ? $config->isLinked() : null,
+            'owner_status'       => $config->ownerStatus(),
+            'auto_register'      => $config->autoRegister() && ($config->autoRegistration()['paused'] ?? false) !== true,
             'instance_kind'      => $config->instanceKind(),
             // On the cloud instance licences belong to each company's own registry organization
             'organization'       => $config->actsForCompanies() ? null : $config->organization(),
@@ -277,8 +293,72 @@ class RegistryExtensionController extends Controller
     public function unregisterInstance(AdminRequest $request)
     {
         InstanceRegistration::forget();
+        // Otherwise the instance would register itself again within minutes
+        if (RegistryConfig::current()->autoRegister()) {
+            AutoRegistration::pause();
+        }
 
         return response()->json($this->configPayload(RegistryConfig::current()));
+    }
+
+    /**
+     * For the onboarding form, before anyone is signed in: whether this instance registers itself with the registry
+     * and whether creating the first admin sends their name and email there. Two booleans and the registry's URL.
+     *
+     * @return \Illuminate\Http\JsonResponse `{registers, sends_owner, service_url}`
+     */
+    public function registrationNotice()
+    {
+        try {
+            return response()->json(AutoRegistration::notice());
+        } catch (\Throwable $e) {
+            return response()->json(['registers' => false, 'sends_owner' => false, 'service_url' => null]);
+        }
+    }
+
+    /**
+     * Register this instance now, without a code: what the instance does by itself, started by an admin (after a
+     * failed attempt, or after unregistering).
+     *
+     * @return \Illuminate\Http\JsonResponse the configuration (see `getConfig()`)
+     */
+    public function autoRegisterInstance(AdminRequest $request)
+    {
+        $result = AutoRegistration::attempt(AutoRegistration::TRIGGER_MANUAL);
+
+        return match ($result['status']) {
+            AutoRegistration::STATUS_DISABLED, AutoRegistration::STATUS_REFUSED                                  => response()->error($result['message'], 422),
+            AutoRegistration::STATUS_UNAVAILABLE, AutoRegistration::STATUS_FAILED, AutoRegistration::STATUS_BUSY => response()->error($result['message'], 503),
+            default                                                                                              => response()->json($this->configPayload(RegistryConfig::current())),
+        };
+    }
+
+    /**
+     * Have the registry email the link that confirms who owns this instance: to the first admin, or to the `email`
+     * (and `name`) an admin typed. Also sends it again.
+     *
+     * @return \Illuminate\Http\JsonResponse the configuration (see `getConfig()`)
+     */
+    public function askInstanceOwner(AdminRequest $request)
+    {
+        $email = trim((string) $request->input('email', ''));
+        if ($email !== '' && !AutoRegistration::usableEmail($email)) {
+            return response()->error('Enter an email address the confirmation link can be sent to.', 422);
+        }
+
+        try {
+            $result = AutoRegistration::askOwner(null, $email !== '' ? $email : null, trim((string) $request->input('name', '')) ?: null);
+        } catch (\Throwable $e) {
+            return response()->error('The confirmation link could not be asked for: ' . $e->getMessage(), 503);
+        }
+
+        return match ($result['status']) {
+            'asked', 'linked' => response()->json($this->configPayload(RegistryConfig::current())),
+            'unavailable'     => response()->error($result['message'], 503),
+            'limited'         => response()->error($result['message'], 429),
+            'not_registered'  => response()->error($result['message'], 409),
+            default           => response()->error($result['message'], 422),
+        };
     }
 
     /**
@@ -321,6 +401,14 @@ class RegistryExtensionController extends Controller
                 'token_hint'    => $config->isRegistered() ? InstanceRegistration::maskToken($config->instanceToken()) : null,
                 'registered_at' => $instance['registered_at'] ?? null,
                 'rotated'       => ($instance['rotated'] ?? false) === true,
+                'linked'        => $config->isRegistered() ? $config->isLinked() : null,
+                'owner_status'  => $config->ownerStatus(),
+            ],
+            // Registering without a code: whether it is on, what stopped the last attempt, and who the confirmation
+            // link goes to (the first admin; shown to admins only, on this page)
+            'auto_register' => [
+                ...AutoRegistration::describe($config),
+                'first_admin' => $config->autoRegister() && ($admin = AutoRegistration::firstAdmin()) !== null ? ['name' => $admin['name'], 'email' => $admin['email']] : null,
             ],
         ];
     }

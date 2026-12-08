@@ -19,7 +19,7 @@ beforeEach(function () {
     RecordingInstanceRegistration::$settings = [];
 
     // Commands ask the application whether they run under tests (prompts setup).
-    $this->container = new class() extends Container {
+    $this->container = new class extends Container {
         public function runningUnitTests(): bool
         {
             return true;
@@ -32,7 +32,7 @@ beforeEach(function () {
         'app'             => ['name' => 'Acme Fleet', 'url' => 'https://fleet.example.test'],
         'registry-bridge' => ['registry' => ['instance_kind' => 'self_hosted']],
     ]));
-    $this->container->instance('encrypter', new class() implements StringEncrypter {
+    $this->container->instance('encrypter', new class implements StringEncrypter {
         public function encryptString($value)
         {
             return 'enc:' . base64_encode(strrev($value));
@@ -83,7 +83,9 @@ test('registry:register --json stores the token encrypted and prints the summary
     $request  = $this->service->requestsTo('POST', 'v1/instances/register')[0];
     expect($code)->toBe(0)
         ->and($output)->not->toContain(RegistryServiceFake::INSTANCE_TOKEN)
-        ->and(array_keys($summary))->toBe(['id', 'name', 'host', 'kind', 'status', 'organization', 'service_url', 'token_hint', 'registered_at', 'rotated'])
+        ->and(array_keys($summary))->toBe(['id', 'name', 'host', 'kind', 'status', 'organization', 'linked', 'owner_status', 'service_url', 'token_hint', 'registered_at', 'rotated'])
+        // A service that does not say (one older than self-registration) means an instance registered with a code
+        ->and($summary['linked'])->toBeTrue()
         ->and($summary['rotated'])->toBeFalse()
         ->and($summary)->toMatchArray(['id' => 'inst_rsmdtgevid', 'service_url' => RegistryServiceFake::SERVICE_URL, 'token_hint' => 'flbi_…0000'])
         ->and($summary['organization'])->toBe(['id' => 'org_qqymqcyvgv', 'slug' => 'registry-demo-buyer', 'name' => 'Registry Demo Buyer'])

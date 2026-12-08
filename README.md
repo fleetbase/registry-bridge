@@ -68,7 +68,8 @@ It is included with Fleetbase Cloud and with self-hosted Fleetbase. Version 0.3 
 
 ### Administration
 
-- **Registry Config** (admin panel) sets the service URL and registers the instance with a one-time code.
+- A self-hosted instance registers itself with the registry: no code to paste and no sign-up first.
+- **Registry Config** (admin panel) sets the service URL, shows the registration, sends the owner confirmation link and registers with a one-time code.
 - The instance token is stored encrypted with the app key and is only ever shown masked.
 - On Fleetbase Cloud the API registers itself as the one cloud instance and acts for each organization.
 
@@ -106,7 +107,13 @@ registry-bridge/
 
 ## Getting started
 
-Registry Bridge comes with Fleetbase, so there is nothing to install. To use it on a self-hosted instance, connect the instance to the registry once:
+Registry Bridge comes with Fleetbase, so there is nothing to install, and a self-hosted instance registers itself with the registry: there is nothing to paste. See [Registering itself](#registering-itself) for when it does that, what it sends and how to turn it off.
+
+Free extensions install as soon as the instance has registered. To buy extensions, the instance's owner confirms it once: the registry emails a link to the first admin, and using it creates their registry account (or attaches the instance to the account they already have).
+
+### Registering with a code
+
+A code attaches the instance to a registry organization you already have, for example the one that holds your licences. It also works where registering itself is turned off.
 
 1. Get a one-time registration code for your registry organization. An owner or admin of the organization creates it, for example with the [Fleetbase CLI](https://github.com/fleetbase/fleetbase-cli):
 
@@ -130,6 +137,42 @@ flb instance register --docker
 
 Registering an instance that is already registered rotates its token instead of creating a second instance. The instance keeps its id, its installs and its licence seats. A new host, or a code from another organization, registers a new instance.
 
+### Registering itself
+
+A self-hosted instance asks the Registry Service for its token without a code (`POST /v1/instances/register/auto`). The service creates the instance and an organization for it, and answers with the token. It tries at these moments:
+
+| When | How |
+| --- | --- |
+| Install | Onboarding creates the first admin; the instance registers after that response. |
+| Upgrade, and every boot | `registry:init`, which the deploy script already runs. |
+| Every 30 minutes | `registry:auto-register` from the scheduler, beside `registry:auto-update`. |
+| An admin opens Extensions | After the page's response, when there is still something to do. |
+| An admin asks | **Register now** in Registry Config, or `php artisan registry:auto-register --force`. |
+
+Once registered it sends nothing more, apart from checking its token on a deploy and every six hours. None of these can fail a boot, a deploy, onboarding or a page: a failure is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. A refusal by the service (it has self-registration turned off, or revoked the instance) is tried again after a day. Registry Config shows what stopped the last attempt.
+
+**What leaves the instance.** A registration sends the app name (`APP_NAME`), the app URL (`APP_URL`), the API and console versions, and a random key the instance generates and keeps in its settings. With its URL, the key lets the service find the same instance again if the token is lost. Nothing about users is in it.
+
+The owner confirmation needs one person's details: the first admin's name and email address, and their organization's name for the registry organization. The service uses the address to email the confirmation link and keeps it only until the link is used, declined or expires after 7 days. `REGISTRY_AUTO_REGISTER_OWNER` decides when they are sent:
+
+| Value | The first admin's details are sent |
+| --- | --- |
+| `always` | With every registration, including a deploy and the scheduler. |
+| `admin` (default) | At onboarding, and when an admin opens Extensions. A deploy registers without them. |
+| `ask` | Only when an admin presses **Send confirmation link** in Registry Config, or runs `registry:auto-register --owner`. |
+
+They are sent by themselves once. After that only **Send confirmation link** sends them again, to the first admin or to another address the admin enters.
+
+**The first admin** is the earliest created user of type `admin`; the lowest id breaks a tie. An admin whose address is missing, malformed or a placeholder (`admin@localhost`, `example.com`, `.local`, `.test`) is passed over for the next one. With no such admin, as on a fresh install before onboarding, the instance registers without an owner and names one later.
+
+**Until the owner confirms**, free extensions install and update, and a paid extension says that buying needs a confirmed registry account. The console notices the confirmation the next time it reads the catalog; nothing has to be registered again.
+
+**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry.
+
+**Turning it off.** `REGISTRY_AUTO_REGISTER=false` sends nothing and leaves registering to a code. Unregistering in Registry Config also stops it, until an admin registers the instance again. It never runs on Fleetbase Cloud, which registers through its platform secret.
+
+**Instances registered with a code** are left as they are: nothing is sent for them.
+
 ### The installer's worker
 
 Installs run on the `installer` queue, so a queue worker has to work it:
@@ -151,6 +194,9 @@ Settings live in [`server/config/registry-bridge.php`](server/config/registry-br
 | `REGISTRY_SERVICE_URL` | `https://registry.fleetbase.io` | The Registry Service this instance uses. |
 | `REGISTRY_INSTANCE_KIND` | `self_hosted` | `self_hosted` or `cloud`. Reported at registration and matched against each extension's hosting. |
 | `REGISTRY_INSTANCE_TOKEN` | none | The instance token. Normally issued by registering and stored encrypted in settings instead. |
+| `REGISTRY_AUTO_REGISTER` | `true` | A self-hosted instance registers itself with the service. `false` leaves registering to a code. See [Registering itself](#registering-itself). |
+| `REGISTRY_AUTO_REGISTER_OWNER` | `admin` | When the first admin's name and email are sent for the owner confirmation: `always`, `admin` or `ask`. |
+| `REGISTRY_AUTO_REGISTER_SCHEDULE` | `*/30 * * * *` | The cron expression `registry:auto-register` runs on. |
 | `REGISTRY_PUBLISHER_URL` | the service URL | The publisher portal the console links to. |
 | `REGISTRY_SERVICE_CHECKOUT` | `auto` | `auto` turns purchases on for a registered instance unless the service has no checkout. Or `true`, `false`. |
 | `REGISTRY_SETTINGS_CACHE_TTL` | `30` | Seconds the stored registry settings stay cached between requests. `0` reads the table on every request. |
@@ -252,6 +298,7 @@ An automatic update goes through the same installer job as the Update button. A 
 | Command | What it does |
 | --- | --- |
 | `registry:register` | Register this instance with a registration code. |
+| `registry:auto-register` | Register this self-hosted instance without a code; does nothing once it is registered. `--force` tries now, `--owner` also has the confirmation link emailed to the first admin, `--json`. |
 | `registry:install <extension>` | Queue an install. Takes a public id, slug or package name, with `--release=` or `name@version`. |
 | `registry:update <extension>` | Queue an update to the current release, or to `--release=`. |
 | `registry:uninstall <extension>` | Queue a removal. |
@@ -259,7 +306,7 @@ An automatic update goes through the same installer job as the Update button. A 
 | `registry:auto-update` | Queue the updates each install's policy allows. `--dry-run` shows them without queueing. |
 | `registry:compat` | Check installed extensions against a target Fleetbase version. Exits 0 when nothing is blocked, 1 when something is, 2 when the check couldn't run. |
 | `registry:maintenance on\|off\|status` | Turn the freeze on installs and purchases on or off. |
-| `registry:init` | Run on boot. On Cloud it registers the instance. |
+| `registry:init` | Run on boot. Registers the instance: a self-hosted one without a code, Cloud with its platform secret. Never fails the boot. |
 | `registry:cloud-register` | Register this API as the cloud instance. |
 | `registry:cloud-sync-installs` | Record locally what each cloud organization has installed. |
 | `registry:fetch-engines` | On an image that ships its extensions: fetch the ready-built console files of the extensions in `api/extensions`, so the API serves them as runtime engines. `--package=`, `--engine=name@version`, `--strict`, `--json`. |

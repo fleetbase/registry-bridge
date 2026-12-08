@@ -113,6 +113,23 @@ export default class ExploreIndexController extends Controller {
         return this.registryContext.loaded && !this.registryContext.registered;
     }
 
+    /** An instance that registers itself needs no code: the notice then says it is on its way, not what to paste. */
+    get registersItself() {
+        return this.registryContext.autoRegister;
+    }
+
+    /**
+     * An instance that registered itself installs free extensions at once; buying waits for its owner to confirm it
+     * with the registry. Said once, to the admins who can send the confirmation link.
+     */
+    get needsOwner() {
+        return this.registryContext.loaded && this.registryContext.registered && !this.registryContext.linked && this.canConfigureRegistry;
+    }
+
+    get ownerPending() {
+        return this.registryContext.ownerStatus === 'pending';
+    }
+
     get categoryOptions() {
         return (this.categories ?? []).map((category) => ({ value: category.id, label: category.name }));
     }
