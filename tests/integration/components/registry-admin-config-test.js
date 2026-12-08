@@ -34,6 +34,22 @@ const REGISTERED = {
     },
 };
 
+/** An instance that registered itself: no owner confirmed yet. */
+const SELF_REGISTERED = {
+    ...REGISTERED,
+    instance: { ...REGISTERED.instance, organization: { id: 'org_self', slug: 'acme-fleet-k3x9', name: 'Acme Fleet' }, linked: false, owner_status: 'none' },
+    auto_register: {
+        enabled: true,
+        mode: 'admin',
+        paused: false,
+        retry_after: null,
+        last_error: null,
+        refusal: null,
+        owner_asked_at: null,
+        first_admin: { name: 'Pat Admin', email: 'pat@fleet.example.test' },
+    },
+};
+
 module('Integration | Component | registry-admin-config', function (hooks) {
     setupRenderingTest(hooks);
 
@@ -95,6 +111,80 @@ module('Integration | Component | registry-admin-config', function (hooks) {
         assert.dom('[data-test-token-hint]').hasText('flbi_…0000');
         assert.ok(buttonLabelled('Unregister'), 'unregister action renders');
         assert.notOk(buttonLabelled('Register this instance'), 'no registration form once registered');
+    });
+
+    test('an instance that registers itself can be registered now, without a code', async function (assert) {
+        this.owner.register('service:notifications', NotificationsStub);
+        this.fetch.responses['registry-extensions/config'] = {
+            ...UNREGISTERED,
+            auto_register: {
+                enabled: true,
+                mode: 'admin',
+                paused: false,
+                retry_after: '2026-12-08T10:00:00+00:00',
+                last_error: 'The Registry Service could not be reached.',
+                first_admin: null,
+            },
+        };
+        this.fetch.responses['registry-extensions/instance/auto-register'] = SELF_REGISTERED;
+
+        await render(TEMPLATE);
+        assert.dom('[data-test-auto-register]').containsText('no code needed');
+        assert.dom('[data-test-auto-register]').containsText('nothing about its users', 'says what is sent');
+        assert.dom('[data-test-auto-register-error]').containsText('could not be reached');
+        assert.ok(buttonLabelled('Register this instance'), 'the code form stays');
+
+        await click(buttonLabelled('Register now'));
+        await waitFor('[data-test-registration-status]');
+
+        const call = this.fetch.calls.find((call) => call.path === 'registry-extensions/instance/auto-register');
+        assert.strictEqual(call.method, 'POST');
+        assert.deepEqual(call.data, {}, 'sends nothing typed');
+        assert.dom('[data-test-owner-status]').hasText('Not confirmed');
+    });
+
+    test('it hides registering without a code where that is off', async function (assert) {
+        this.fetch.responses['registry-extensions/config'] = { ...UNREGISTERED, auto_register: { enabled: false } };
+
+        await render(TEMPLATE);
+
+        assert.notOk(this.element.querySelector('[data-test-auto-register]'));
+        assert.notOk(buttonLabelled('Register now'));
+    });
+
+    test('it sends the owner confirmation link to the first admin, or to another address', async function (assert) {
+        this.owner.register('service:notifications', NotificationsStub);
+        this.fetch.responses['registry-extensions/config'] = SELF_REGISTERED;
+        this.fetch.responses['registry-extensions/instance/owner'] = { ...SELF_REGISTERED, instance: { ...SELF_REGISTERED.instance, owner_status: 'pending' } };
+
+        await render(TEMPLATE);
+        assert.dom('[data-test-owner-status]').hasText('Not confirmed');
+        assert.dom('[data-test-owner-confirmation]').containsText('pat@fleet.example.test', 'names who the link goes to');
+        assert.dom('[data-test-owner-confirmation]').containsText('name and email address', 'says what the registry is given');
+
+        await click(buttonLabelled('Send confirmation link'));
+        await waitFor('[data-test-owner-status]');
+        assert.dom('[data-test-owner-status]').hasText('Confirmation link sent, not used yet');
+        assert.deepEqual(this.fetch.calls.filter((call) => call.path === 'registry-extensions/instance/owner')[0].data, {}, 'the first admin: nothing typed is sent');
+
+        await fillIn('[data-test-owner-email]', ' owner@fleet.example.test ');
+        await click(buttonLabelled('Send again'));
+        assert.deepEqual(this.fetch.calls.filter((call) => call.path === 'registry-extensions/instance/owner')[1].data, { email: 'owner@fleet.example.test' });
+        assert.dom('[data-test-owner-email]').hasValue('');
+    });
+
+    test('an instance with a confirmed owner shows no confirmation form', async function (assert) {
+        this.fetch.responses['registry-extensions/config'] = { ...REGISTERED, instance: { ...REGISTERED.instance, linked: true, owner_status: 'confirmed' } };
+
+        await render(TEMPLATE);
+
+        assert.dom('[data-test-owner-status]').hasText('Confirmed');
+        assert.notOk(this.element.querySelector('[data-test-owner-confirmation]'));
+
+        // An API older than self-registration says nothing about the owner: confirmed
+        this.fetch.responses['registry-extensions/config'] = REGISTERED;
+        await render(TEMPLATE);
+        assert.dom('[data-test-owner-status]').hasText('Confirmed');
     });
 
     test('it registers the instance with a code', async function (assert) {

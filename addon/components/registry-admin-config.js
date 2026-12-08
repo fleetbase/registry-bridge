@@ -18,6 +18,10 @@ export default class RegistryAdminConfigComponent extends Component {
     @tracked savedServiceUrl;
     @tracked instanceKind;
     @tracked instance;
+    /** Registering without a code: `{enabled, mode, paused, retry_after, last_error, refusal, owner_asked_at, first_admin}`. */
+    @tracked autoRegister;
+    /** Another address for the owner confirmation link than the first admin's; empty sends it to the first admin. */
+    @tracked ownerEmail = '';
     @tracked registrationCode = '';
     /** Registering an instance that is already registered: the service rotates its token on the same instance. */
     @tracked isReregistering = false;
@@ -28,7 +32,42 @@ export default class RegistryAdminConfigComponent extends Component {
     }
 
     get isBusy() {
-        return this.getConfigValues.isRunning || this.saveConfigValues.isRunning || this.testConnection.isRunning || this.registerInstance.isRunning || this.unregisterInstance.isRunning;
+        return (
+            this.getConfigValues.isRunning ||
+            this.saveConfigValues.isRunning ||
+            this.testConnection.isRunning ||
+            this.registerInstance.isRunning ||
+            this.unregisterInstance.isRunning ||
+            this.autoRegisterInstance.isRunning ||
+            this.sendOwnerLink.isRunning
+        );
+    }
+
+    /** This instance registers itself with the registry; a code is then only for moving it to an organization. */
+    get registersItself() {
+        return this.autoRegister?.enabled === true;
+    }
+
+    /** An instance that registered itself and whose owner has not confirmed it with the registry yet. */
+    get needsOwner() {
+        return this.isRegistered && this.instance?.linked === false;
+    }
+
+    get ownerPending() {
+        return this.instance?.owner_status === 'pending';
+    }
+
+    get ownerStatusLabel() {
+        const status = this.instance?.linked === false ? (this.ownerPending ? 'pending' : 'none') : 'confirmed';
+        return this.t(`registration.owner-${status}`);
+    }
+
+    get firstAdminEmail() {
+        return this.autoRegister?.first_admin?.email ?? null;
+    }
+
+    get canSendOwnerLink() {
+        return !this.isBusy && Boolean((this.ownerEmail && this.ownerEmail.trim()) || this.firstAdminEmail);
     }
 
     get isRegistered() {
@@ -53,6 +92,7 @@ export default class RegistryAdminConfigComponent extends Component {
         this.savedServiceUrl = config.service_url;
         this.instanceKind = config.instance_kind;
         this.instance = config.instance ?? { registered: false };
+        this.autoRegister = config.auto_register ?? { enabled: false };
     }
 
     @task *getConfigValues() {
@@ -108,6 +148,35 @@ export default class RegistryAdminConfigComponent extends Component {
                 this.notifications.success(this.t('reregistered-toast', { host: config.service_url, name, id: config.instance?.id ?? '' }));
             } else {
                 this.notifications.success(this.t('registered-toast', { host: config.service_url, name }));
+            }
+        } catch (error) {
+            this.notifications.serverError(error);
+        }
+    }
+
+    /** Register without a code, now: what the instance does by itself on boot and from the scheduler. */
+    @task *autoRegisterInstance() {
+        try {
+            const config = yield this.fetch.post('registry-extensions/instance/auto-register', {}, { namespace: '~registry/v1' });
+            this.applyConfig(config);
+            this.testResult = null;
+            this.notifications.success(this.t('registered-toast', { host: config.service_url, name: config.instance?.name ?? this.t('this-instance') }));
+        } catch (error) {
+            this.notifications.serverError(error);
+        }
+    }
+
+    /** Have the registry email the link that confirms who owns this instance: the first admin, or the address typed. */
+    @task *sendOwnerLink() {
+        try {
+            const email = (this.ownerEmail ?? '').trim();
+            const config = yield this.fetch.post('registry-extensions/instance/owner', email ? { email } : {}, { namespace: '~registry/v1' });
+            this.applyConfig(config);
+            this.ownerEmail = '';
+            if (config.instance?.linked === false) {
+                this.notifications.success(this.t('registration.link-sent-toast'));
+            } else {
+                this.notifications.info(this.t('registration.owner-confirmed'));
             }
         } catch (error) {
             this.notifications.serverError(error);

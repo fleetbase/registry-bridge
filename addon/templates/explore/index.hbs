@@ -2,13 +2,25 @@
     <Registry::CatalogRail @catalog={{this}} />
     <div class="rb-category-main">
         {{#if this.needsRegistration}}
-            <InfoBlock @type="warning" @icon="link" class="rb-notice" data-test-explore-registration>
-                <span>{{t "registry-bridge.explore.registration.body"}}</span>
-                {{#if this.canConfigureRegistry}}
-                    <Button @type="link" @size="xs" @text={{t "registry-bridge.explore.registration.action"}} @onClick={{this.openRegistryConfig}} class="ml-1" />
+            <InfoBlock @type="warning" @icon="link" class="rb-notice" data-test-explore-registration={{if this.registersItself "auto" "code"}}>
+                {{#if this.registersItself}}
+                    <span>{{t "registry-bridge.explore.registration.auto-body"}}</span>
+                    {{#if this.canConfigureRegistry}}
+                        <Button @type="link" @size="xs" @text={{t "registry-bridge.explore.registration.auto-action"}} @onClick={{this.openRegistryConfig}} class="ml-1" />
+                    {{/if}}
                 {{else}}
-                    <span>{{t "registry-bridge.explore.registration.ask-admin"}}</span>
+                    <span>{{t "registry-bridge.explore.registration.body"}}</span>
+                    {{#if this.canConfigureRegistry}}
+                        <Button @type="link" @size="xs" @text={{t "registry-bridge.explore.registration.action"}} @onClick={{this.openRegistryConfig}} class="ml-1" />
+                    {{else}}
+                        <span>{{t "registry-bridge.explore.registration.ask-admin"}}</span>
+                    {{/if}}
                 {{/if}}
+            </InfoBlock>
+        {{else if this.needsOwner}}
+            <InfoBlock @type="info" @icon="envelope" class="rb-notice" data-test-explore-owner={{if this.ownerPending "pending" "none"}}>
+                <span>{{t (if this.ownerPending "registry-bridge.explore.owner.pending" "registry-bridge.explore.owner.none")}}</span>
+                <Button @type="link" @size="xs" @text={{t "registry-bridge.explore.owner.action"}} @onClick={{this.openRegistryConfig}} class="ml-1" />
             </InfoBlock>
         {{/if}}
 

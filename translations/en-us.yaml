@@ -96,6 +96,12 @@ registry-bridge:
       body: This instance is not registered with the registry service yet, so extensions can be browsed but not installed or bought.
       action: Register this instance
       ask-admin: Ask an admin to register it in Admin → Registry config.
+      auto-body: This Fleetbase registers itself with the extension registry and has not managed to yet. Extensions can be browsed; installing starts once it has registered.
+      auto-action: Open Registry config
+    owner:
+      pending: "Free extensions are ready to install. To buy extensions, confirm this Fleetbase with the registry: it emailed a confirmation link to the first admin."
+      none: "Free extensions are ready to install. To buy extensions, the registry needs a confirmed account for this Fleetbase."
+      action: Open Registry config
   maintenance:
     title: "Extensions are paused while the registry is upgraded."
   card:
@@ -176,6 +182,21 @@ registry-bridge:
         register-again: "Register again"
         register-again-help: "Paste a new code from your registry organization. This instance keeps its id, installs and licence seats on the service; only its token is replaced."
         cancel: "Cancel"
+        auto-help: "This Fleetbase registers itself with the registry: no code needed. It sends its name, URL, versions and a random key; nothing about its users. A code is only for attaching it to a registry organization you already have."
+        auto-register: Register now
+        auto-paused: It stopped registering itself because an admin unregistered it.
+        auto-error: "Last attempt: {error}"
+        owner: Owner
+        owner-confirmed: Confirmed
+        owner-pending: Confirmation link sent, not used yet
+        owner-none: Not confirmed
+        owner-help: "The registry emails a link that confirms who owns this Fleetbase and creates their registry account. Until it is used, free extensions install and paid ones cannot be bought. Sending it gives the registry that person's name and email address."
+        owner-first-admin: "It goes to the first admin ({email}) unless you enter another address."
+        owner-no-admin: "No admin has an email address it can go to: enter one."
+        owner-email: Another email address (optional)
+        send-link: Send confirmation link
+        send-link-again: Send again
+        link-sent-toast: The registry is emailing the confirmation link.
       result:
         connected: Connected to the registry
         failed: Unable to connect to the registry
