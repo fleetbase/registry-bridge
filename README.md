@@ -167,6 +167,8 @@ They are sent by themselves once. After that only **Send confirmation link** sen
 
 **Until the owner confirms**, free extensions install and update, and a paid extension says that buying needs a confirmed registry account. The console notices the confirmation the next time it reads the catalog; nothing has to be registered again.
 
+**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry.
+
 **Turning it off.** `REGISTRY_AUTO_REGISTER=false` sends nothing and leaves registering to a code. Unregistering in Registry Config also stops it, until an admin registers the instance again. It never runs on Fleetbase Cloud, which registers through its platform secret.
 
 **Instances registered with a code** are left as they are: nothing is sent for them.

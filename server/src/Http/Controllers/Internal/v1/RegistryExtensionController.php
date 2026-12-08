@@ -302,6 +302,21 @@ class RegistryExtensionController extends Controller
     }
 
     /**
+     * For the onboarding form, before anyone is signed in: whether this instance registers itself with the registry
+     * and whether creating the first admin sends their name and email there. Two booleans and the registry's URL.
+     *
+     * @return \Illuminate\Http\JsonResponse `{registers, sends_owner, service_url}`
+     */
+    public function registrationNotice()
+    {
+        try {
+            return response()->json(AutoRegistration::notice());
+        } catch (\Throwable $e) {
+            return response()->json(['registers' => false, 'sends_owner' => false, 'service_url' => null]);
+        }
+    }
+
+    /**
      * Register this instance now, without a code: what the instance does by itself, started by an admin (after a
      * failed attempt, or after unregistering).
      *

@@ -336,6 +336,23 @@ test('with no admin yet the instance registers without an owner, and onboarding 
         ->and(autoState()['owner']['user'])->toBe('user-1');
 });
 
+test('onboarding can say beforehand whether the first admin\'s details go to the registry', function (array $registry, array $stored, bool $registers, bool $sendsOwner) {
+    bootSelfHosted($this->service, $registry, $stored);
+
+    expect(AutoRegistration::notice())->toBe(['registers' => $registers, 'sends_owner' => $sendsOwner, 'service_url' => $registers ? RegistryServiceFake::SERVICE_URL : null])
+        ->and($this->service->requests)->toBe([]);
+})->with([
+    'a fresh install'                => [[], [], true, true],
+    'registered on boot, no owner'   => [[], storedSelfRegistration(), true, true],
+    'mode always'                    => [['auto_register' => ['owner' => 'always']], [], true, true],
+    'mode ask'                       => [['auto_register' => ['owner' => 'ask']], [], true, false],
+    'the owner was already asked'    => [[], storedSelfRegistration([], ['owner' => ['asked_at' => '2026-12-01T00:00:00+00:00']]), true, false],
+    'the owner already confirmed'    => [[], storedSelfRegistration(['linked' => true, 'owner_status' => 'confirmed']), true, false],
+    'turned off'                     => [['auto_register' => ['enabled' => false]], [], false, false],
+    'paused by an admin'             => [[], [AutoRegistration::SETTING_STATE => ['paused' => true]], false, false],
+    'Fleetbase Cloud'                => [['instance_kind' => 'cloud'], [], false, false],
+]);
+
 test('a later sign-up that is not an admin starts nothing', function () {
     bootSelfHosted($this->service);
 

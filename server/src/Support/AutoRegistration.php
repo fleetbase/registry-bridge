@@ -383,6 +383,28 @@ class AutoRegistration
     }
 
     /**
+     * What the onboarding form can say before the first admin exists: whether this instance registers itself, and
+     * whether creating the first admin sends their name and email to the registry (for the owner confirmation link).
+     *
+     * @return array{registers: bool, sends_owner: bool, service_url: string|null}
+     */
+    public static function notice(?RegistryConfig $config = null): array
+    {
+        $config ??= RegistryConfig::current();
+        $state     = $config->autoRegistration();
+        $registers = $config->autoRegister() && ($state['paused'] ?? false) !== true;
+
+        return [
+            'registers'   => $registers,
+            'sends_owner' => $registers
+                && static::ownerAllowed(static::TRIGGER_ONBOARDING, $config->autoRegisterOwner())
+                && !static::ownerAsked($state)
+                && (!$config->isRegistered() || !$config->isLinked()),
+            'service_url' => $registers ? $config->serviceUrl() : null,
+        ];
+    }
+
+    /**
      * Onboarding created an account: when it is an admin's (the first user of an install) and there is something to
      * do, register after the response. Later sign-ups are not admins and start nothing.
      */
