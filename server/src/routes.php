@@ -48,6 +48,8 @@ Route::prefix($prefix)->middleware(['fleetbase.registry'])->namespace('Fleetbase
                 $router->post('config', 'RegistryExtensionController@saveConfig');
                 $router->post('config/test', 'RegistryExtensionController@testConfig');
                 $router->post('instance/register', 'RegistryExtensionController@registerInstance');
+                $router->post('instance/auto-register', 'RegistryExtensionController@autoRegisterInstance');
+                $router->post('instance/owner', 'RegistryExtensionController@askInstanceOwner');
                 $router->delete('instance', 'RegistryExtensionController@unregisterInstance');
                 $router->get('{id}/releases', 'RegistryExtensionController@releases');
                 $router->post('{id}/auto-update', 'RegistryExtensionController@autoUpdate');

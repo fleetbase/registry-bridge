@@ -1,0 +1,13 @@
+{
+    "request": {
+        "method": "PUT",
+        "path": "/v1/instances/me/owner"
+    },
+    "status": 409,
+    "body": {
+        "errors": [
+            "This instance already has an owner. To move it to another organization, register it with a code from that organization."
+        ],
+        "code": "instance_linked"
+    }
+}

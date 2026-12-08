@@ -66,6 +66,12 @@ class RegistryClient
     /** The cloud console's API registers itself here, signed with the platform secret. */
     public const INSTANCE_REGISTER_CLOUD_PATH = 'v1/instances/register/cloud';
 
+    /** A self-hosted instance registering itself, without a code. */
+    public const INSTANCE_REGISTER_AUTO_PATH = 'v1/instances/register/auto';
+
+    /** Who to email the link that confirms the owner of an instance that registered itself. */
+    public const INSTANCE_OWNER_PATH = 'v1/instances/me/owner';
+
     /** Cloud instance only: what each company has installed, for `registry:cloud-sync-installs`. */
     public const INSTANCE_TENANT_INSTALLS_PATH = 'v1/instances/me/tenant-installs';
 
@@ -398,7 +404,7 @@ class RegistryClient
      * @param array<string, mixed> $payload `code`, `name`, `kind`, and optional `host`, `console_version`, `api_version`, `previous_token`
      *
      * @return array{token: string, token_type: string, rotated: bool, instance: array<string, mixed>} `rotated` is true
-     *         when the service re-issued the token of an instance it already had (same id, installs and seats)
+     *                                                                                                 when the service re-issued the token of an instance it already had (same id, installs and seats)
      *
      * @throws RegistryUnavailableException|RegistryServiceException
      */
@@ -416,6 +422,55 @@ class RegistryClient
             'rotated'    => ($body['rotated'] ?? false) === true,
             'instance'   => is_array($body['instance'] ?? null) ? $body['instance'] : [],
         ];
+    }
+
+    /**
+     * A self-hosted instance registers itself (`POST /v1/instances/register/auto`): no code, and the token comes
+     * back at once. The service finds the same instance again by `previous_token`, else by `instance_key` and host.
+     *
+     * @param array<string, mixed> $payload `name`, `host`, `instance_key`, and optional `console_version`,
+     *                                      `api_version`, `previous_token`, `organization_name`, `owner` (`email`, `name`)
+     *
+     * @return array{token: string, token_type: string, rotated: bool, instance: array<string, mixed>}
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function registerSelf(array $payload): array
+    {
+        $body = $this->send('post', static::INSTANCE_REGISTER_AUTO_PATH, $payload, false);
+
+        if (!is_string($body['token'] ?? null) || $body['token'] === '') {
+            throw new RegistryServiceException('The registry service did not return an instance token.', 502);
+        }
+
+        return [
+            'token'      => $body['token'],
+            'token_type' => is_string($body['token_type'] ?? null) ? $body['token_type'] : 'Bearer',
+            'rotated'    => ($body['rotated'] ?? false) === true,
+            'instance'   => is_array($body['instance'] ?? null) ? $body['instance'] : [],
+        ];
+    }
+
+    /**
+     * Ask the service to email the link that confirms who owns this instance (`PUT /v1/instances/me/owner`). The
+     * answer is the same whether or not the address has a registry account.
+     *
+     * @return string the owner status the service reports (`pending`, `none`, …)
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException 409 when the instance already has an owner, 429 when too many were asked for
+     */
+    public function nameOwner(string $email, ?string $name = null, ?string $organizationName = null): string
+    {
+        $this->requireToken();
+        $body = $this->send('put', static::INSTANCE_OWNER_PATH, array_filter([
+            'email'             => $email,
+            'name'              => $name,
+            // Names the instance's organization while nobody owns it yet (it was named after the app at registration)
+            'organization_name' => $organizationName,
+        ], fn ($value) => is_string($value) && $value !== ''));
+        $this->forgetInstanceState();
+
+        return is_string($body['owner']['status'] ?? null) ? $body['owner']['status'] : 'pending';
     }
 
     /**
@@ -656,6 +711,7 @@ class RegistryClient
             $response = match ($method) {
                 'delete' => $request->delete($path, $payload),
                 'get'    => $request->get($path, $payload),
+                'put'    => $request->put($path, $payload),
                 default  => $request->post($path, $payload),
             };
         } catch (\Throwable $e) {
