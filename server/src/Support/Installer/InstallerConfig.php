@@ -54,7 +54,37 @@ class InstallerConfig
         // Whether this API can rebuild the console for an extension without ready-built console files. Off by
         // default when the API serves engines to a separate console (Docker), where no rebuild can happen.
         public readonly bool $consoleBuild = true,
+        // The public URL of the engine files this API serves, when it is not APP_URL plus the route: an API behind a
+        // path prefix (https://example.com/api) or the files behind a CDN. No trailing slash; null for the default.
+        public readonly ?string $runtimeEnginesFilesUrl = null,
     ) {
+    }
+
+    /**
+     * The public URL of the engine files this API serves (`<prefix>/v1/engines/files`), without a trailing slash:
+     * `runtime_engines.files_url` when set, else `$appUrl` plus the route. Null with neither, where the caller
+     * falls back to the request's own URL.
+     *
+     * The setting is for an instance whose APP_URL is not where the console reaches the API. With the API at
+     * https://example.com/api behind a proxy that strips `/api`, and APP_URL the site root, the default would send
+     * the console to https://example.com/~registry/..., which is the console itself.
+     */
+    public function servedFilesUrl(?string $appUrl, string $routePrefix = '~registry'): ?string
+    {
+        if ($this->runtimeEnginesFilesUrl !== null) {
+            return $this->runtimeEnginesFilesUrl;
+        }
+        $root = rtrim((string) $appUrl, '/');
+
+        return $root === '' ? null : $root . '/' . static::filesRoute($routePrefix);
+    }
+
+    /**
+     * The path of the route that serves engine files, under the bridge's route prefix.
+     */
+    public static function filesRoute(string $routePrefix = '~registry'): string
+    {
+        return trim($routePrefix, '/') . '/v1/engines/files';
     }
 
     /**
@@ -174,6 +204,8 @@ class InstallerConfig
         // Without a base URL the API serves the runtime engines itself (~registry/v1/engines/files), so they live in its
         // own storage: in Docker the API container has no console to unpack into, and storage/app is a volume.
         $serve       = !is_string($baseUrl) || trim($baseUrl) === '';
+        $filesUrl    = $config['runtime_engines']['files_url'] ?? null;
+        $filesUrl    = is_string($filesUrl) ? rtrim(trim($filesUrl), '/') : '';
         $defaultPath = $serve && function_exists('app') && app() instanceof \Illuminate\Contracts\Foundation\Application
             ? app()->storagePath('app/registry-runtime-engines')
             : rtrim($consolePath, '/') . '/dist/engines-dist';
@@ -201,6 +233,7 @@ class InstallerConfig
             composerFlags: array_values(array_map('strval', (array) ($config['composer_flags'] ?? self::DEFAULT_COMPOSER_FLAGS))),
             batchArtisan: (bool) ($config['batch_artisan'] ?? true),
             consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : !$serve,
+            runtimeEnginesFilesUrl: $filesUrl === '' ? null : $filesUrl,
         );
     }
 }

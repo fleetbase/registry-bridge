@@ -19,6 +19,9 @@ Route::get($prefix . '/v1/engines/runtime', 'Fleetbase\RegistryBridge\Http\Contr
 // Runtime engine files, when this API serves them (no REGISTRY_RUNTIME_ENGINES_BASE_URL): public like the manifest
 Route::get($prefix . '/v1/engines/files/{path}', 'Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\RuntimeEngineController@file')->where('path', '.*');
 
+// What onboarding tells the person about to become the first admin: read before sign-in, says nothing about the instance
+Route::get($prefix . '/v1/registration-notice', 'Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\RegistryExtensionController@registrationNotice');
+
 Route::prefix($prefix)->middleware(['fleetbase.registry'])->namespace('Fleetbase\RegistryBridge\Http\Controllers')->group(
     function ($router) {
         $router->group(['prefix' => config('registry-bridge.api.routing.internal_prefix', 'v1'), 'namespace' => 'Internal\v1', 'middleware' => ['fleetbase.protected']], function ($router) {
@@ -48,6 +51,8 @@ Route::prefix($prefix)->middleware(['fleetbase.registry'])->namespace('Fleetbase
                 $router->post('config', 'RegistryExtensionController@saveConfig');
                 $router->post('config/test', 'RegistryExtensionController@testConfig');
                 $router->post('instance/register', 'RegistryExtensionController@registerInstance');
+                $router->post('instance/auto-register', 'RegistryExtensionController@autoRegisterInstance');
+                $router->post('instance/owner', 'RegistryExtensionController@askInstanceOwner');
                 $router->delete('instance', 'RegistryExtensionController@unregisterInstance');
                 $router->get('{id}/releases', 'RegistryExtensionController@releases');
                 $router->post('{id}/auto-update', 'RegistryExtensionController@autoUpdate');

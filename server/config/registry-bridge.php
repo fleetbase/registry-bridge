@@ -39,6 +39,20 @@ return [
             'auto_register'   => Utils::castBoolean(env('REGISTRY_CLOUD_AUTO_REGISTER', false)),
             'platform_secret' => env('REGISTRY_CLOUD_PLATFORM_SECRET'),
         ],
+        // A self-hosted instance registers itself with the service: no code to paste and no sign-up first. It sends its
+        // name, URL, versions and a random key it generates, and gets its instance token back. `registry:init` (run by
+        // the deploy script), the scheduler, onboarding and an admin opening Extensions all try it; a failure never
+        // breaks any of them and is tried again later. Set `enabled` to false to register with a code only.
+        'auto_register' => [
+            'enabled' => Utils::castBoolean(env('REGISTRY_AUTO_REGISTER', true)),
+            // When the first admin's name and email are sent, so the service can email them the link that confirms
+            // who owns the instance (it is needed to buy extensions, not to install free ones):
+            //   always: with every registration, also the unattended ones (deploy, scheduler)
+            //   admin:  at onboarding and when an admin opens Extensions; a deploy registers without them (default)
+            //   ask:    only when an admin presses "Send confirmation link"
+            'owner' => env('REGISTRY_AUTO_REGISTER_OWNER', 'admin'),
+            'schedule' => env('REGISTRY_AUTO_REGISTER_SCHEDULE', '*/30 * * * *'),
+        ],
         // Cutover freeze: checkout, install, update and uninstall are refused with this message and the console shows
         // it as a banner. `php artisan registry:maintenance on` turns it on at runtime; this variable forces it on.
         'maintenance' => [
@@ -74,6 +88,13 @@ return [
             'path' => env('REGISTRY_RUNTIME_ENGINES_PATH'),
             // Unset (the default): the API serves the engines. Set (e.g. /engines-dist/) when the console serves the path.
             'base_url' => env('REGISTRY_RUNTIME_ENGINES_BASE_URL'),
+            // The public URL of ~registry/v1/engines/files, for when the API serves the engines (base_url unset) and
+            // APP_URL is not where the console reaches the API. Unset (the default): APP_URL plus that route. Set it
+            // when the API is under a path the proxy strips, e.g. https://example.com/api/~registry/v1/engines/files
+            // for an API at https://example.com/api with APP_URL=https://example.com; without it the console is sent
+            // to https://example.com/~registry/..., which is the console itself. A path on the console's own origin
+            // works too (/api/~registry/v1/engines/files). Trailing slashes are dropped. No console rebuild needed.
+            'files_url' => env('REGISTRY_RUNTIME_ENGINES_FILES_URL'),
             // The manifest served at GET ~registry/v1/engines/runtime. Default: <path>/runtime-engines.json.
             'manifest' => env('REGISTRY_RUNTIME_ENGINES_MANIFEST'),
             // Settings this instance gives its runtime engines: a JSON object keyed by engine package, merged over each

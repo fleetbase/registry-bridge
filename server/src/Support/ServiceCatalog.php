@@ -31,6 +31,9 @@ class ServiceCatalog
 {
     public const SOURCE = 'registry-service';
 
+    /** Why a paid extension cannot be bought from an instance that registered itself and whose owner has not confirmed yet. */
+    public const OWNER_UNCONFIRMED_REASON = 'Buying extensions needs a confirmed registry account for this Fleetbase. The registry emails a confirmation link to the first admin; an admin can send it again from Admin → Registry config.';
+
     public const DEFAULT_LIMIT = 30;
 
     public const MAX_LIMIT = 100;
@@ -305,7 +308,16 @@ class ServiceCatalog
             }
         }
 
+        // The owner of an instance that registered itself confirms on the registry's website: what the service says
+        // now replaces what was stored at registration, so buying opens up here without registering again.
+        $linked = ($me['instance']['linked'] ?? $config->isLinked()) !== false;
+        if (is_array($me['instance'] ?? null) && array_key_exists('linked', $me['instance'])) {
+            AutoRegistration::observe($me['instance']);
+            $config = $linked !== $config->isLinked() ? RegistryConfig::current() : $config;
+        }
+
         $state             = static::buildState($me, $updates, $localPackages, $client->hasToken(), $config->instanceKind(), ServiceCheckout::available($config));
+        $state['linked']   = $linked;
         $state['receipts'] = ServiceReceipts::all($config);
         $state['error']    = $error;
         $state['console']  = app()->bound(InstallerConfig::class) ? static::consoleState(app(InstallerConfig::class)) : null;
@@ -738,7 +750,7 @@ class ServiceCatalog
         }
 
         $checkout      = (bool) ($state['checkout'] ?? false);
-        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout);
+        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
         if (($state['preinstalled'] ?? false) === true) {
             // A preinstalled image never downloads or builds anything, so a console rebuild is not the question:
             // the extension can be switched on if the image carries it, and not at all if it does not. That comes
@@ -1075,11 +1087,14 @@ class ServiceCatalog
      * Why this instance cannot install a listing, as a code the console branches on (`not_registered`,
      * `hosting`, `licence_required`, `no_release`) and the sentence it shows, or null when it can.
      *
+     * An instance that registered itself (`$linked` false) installs free extensions; a paid one waits until its owner
+     * confirmed it with the registry, and says so.
+     *
      * @param array<int, string> $packageNames
      *
      * @return array{code: string, reason: string}|null
      */
-    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false): ?array
+    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
     {
         if (!$registered) {
             return ['code' => 'not_registered', 'reason' => 'Register this instance with the registry service to install extensions.'];
@@ -1089,6 +1104,10 @@ class ServiceCatalog
             return ['code' => 'hosting', 'reason' => $hosting === RegistryConfig::KIND_CLOUD
                 ? 'This extension is only available on Fleetbase Cloud.'
                 : 'This extension is only available on self-hosted instances.'];
+        }
+
+        if ($isPaid && !$isPurchased && !$linked) {
+            return ['code' => 'licence_required', 'reason' => static::OWNER_UNCONFIRMED_REASON];
         }
 
         if ($isPaid && !$isPurchased) {

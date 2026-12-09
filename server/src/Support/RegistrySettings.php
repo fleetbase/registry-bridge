@@ -51,6 +51,8 @@ class RegistrySettings
         InstanceRegistration::SETTING_INSTANCE_TOKEN => 'instance_token',
         InstanceRegistration::SETTING_INSTANCE       => 'instance',
         RegistryMaintenance::SETTING                 => 'maintenance_window',
+        AutoRegistration::SETTING_KEY                => 'instance_key',
+        AutoRegistration::SETTING_STATE              => 'auto_registration',
     ];
 
     /**
@@ -160,9 +162,9 @@ class RegistrySettings
             $value = $stored[$setting] ?? null;
 
             $value = match ($key) {
-                'instance_token'                 => InstanceRegistration::decryptToken($value, $encrypter),
-                'instance', 'maintenance_window' => is_array($value) && $value !== [] ? $value : null,
-                default                          => is_string($value) && trim($value) !== '' ? $value : null,
+                'instance_token'                                      => InstanceRegistration::decryptToken($value, $encrypter),
+                'instance', 'maintenance_window', 'auto_registration' => is_array($value) && $value !== [] ? $value : null,
+                default                                               => is_string($value) && trim($value) !== '' ? $value : null,
             };
 
             $values[$key] = $value ?? ($defaults[$key] ?? null);

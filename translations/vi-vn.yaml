@@ -96,6 +96,12 @@ registry-bridge:
       body: Phiên bản này chưa được đăng ký với dịch vụ kho, nên có thể duyệt tiện ích nhưng chưa thể cài đặt hoặc mua.
       action: Đăng ký phiên bản này
       ask-admin: Hãy nhờ quản trị viên đăng ký tại Quản trị → Cấu hình kho.
+      auto-body: Fleetbase này tự đăng ký với kho tiện ích mở rộng nhưng chưa thực hiện được. Bạn có thể xem các tiện ích; việc cài đặt sẽ khả dụng sau khi đăng ký xong.
+      auto-action: Mở cấu hình kho
+    owner:
+      pending: "Các tiện ích miễn phí đã sẵn sàng để cài đặt. Để mua tiện ích, hãy xác nhận Fleetbase này với kho: kho đã gửi liên kết xác nhận qua email cho quản trị viên đầu tiên."
+      none: "Các tiện ích miễn phí đã sẵn sàng để cài đặt. Để mua tiện ích, kho cần một tài khoản đã xác nhận cho Fleetbase này."
+      action: Mở cấu hình kho
   maintenance:
     title: "Tiện ích mở rộng tạm dừng trong khi nâng cấp kho đăng ký."
   card:
@@ -176,6 +182,21 @@ registry-bridge:
         register-again: "Đăng ký lại"
         register-again-help: "Dán mã mới từ tổ chức kho của bạn. Phiên bản này giữ nguyên mã định danh, các bản cài đặt và chỗ giấy phép trên dịch vụ; chỉ token được thay thế."
         cancel: "Hủy"
+        auto-help: "Fleetbase này tự đăng ký với kho: không cần mã. Nó gửi tên, URL, các phiên bản và một khóa ngẫu nhiên; không gửi gì về người dùng. Mã chỉ dùng để gắn nó vào một tổ chức trên kho mà bạn đã có."
+        auto-register: Đăng ký ngay
+        auto-paused: Nó đã ngừng tự đăng ký vì một quản trị viên đã hủy đăng ký.
+        auto-error: "Lần thử gần nhất: {error}"
+        owner: Chủ sở hữu
+        owner-confirmed: Đã xác nhận
+        owner-pending: Đã gửi liên kết xác nhận, chưa được sử dụng
+        owner-none: Chưa xác nhận
+        owner-help: "Kho gửi qua email một liên kết để xác nhận ai sở hữu Fleetbase này và tạo tài khoản kho cho họ. Cho đến khi liên kết được dùng, tiện ích miễn phí vẫn cài được còn tiện ích trả phí thì chưa mua được. Việc gửi sẽ cung cấp cho kho tên và địa chỉ email của người đó."
+        owner-first-admin: "Liên kết được gửi tới quản trị viên đầu tiên ({email}) trừ khi bạn nhập địa chỉ khác."
+        owner-no-admin: "Không quản trị viên nào có địa chỉ email để gửi tới: hãy nhập một địa chỉ."
+        owner-email: Địa chỉ email khác (không bắt buộc)
+        send-link: Gửi liên kết xác nhận
+        send-link-again: Gửi lại
+        link-sent-toast: Kho đang gửi liên kết xác nhận qua email.
       result:
         connected: Đã kết nối với kho
         failed: Không thể kết nối với kho

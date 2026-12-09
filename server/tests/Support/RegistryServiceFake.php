@@ -31,6 +31,8 @@ class RegistryServiceFake
     /** @var array<int, Request> */
     public array $requests = [];
 
+    protected bool $unreachable = false;
+
     /** @var array<string, array{status: int, body: mixed}|array<int, array{status: int, body: mixed}>> */
     protected array $routes = [];
 
@@ -135,8 +137,22 @@ class RegistryServiceFake
         return array_values(array_filter($this->requests, fn (Request $request) => $request->method() === strtoupper($method) && static::path($request) === ltrim($path, '/')));
     }
 
+    /**
+     * Make every request fail to connect from now on (or connect again).
+     */
+    public function unreachable(bool $unreachable = true): static
+    {
+        $this->unreachable = $unreachable;
+
+        return $this;
+    }
+
     protected function respond(Request $request): mixed
     {
+        if ($this->unreachable) {
+            throw new \Illuminate\Http\Client\ConnectionException('Could not resolve host');
+        }
+
         $key = $request->method() . ' ' . static::path($request);
         if (!isset($this->routes[$key]) || $this->routes[$key] === []) {
             return Factory::response(['errors' => ['No recorded response for ' . $key]], 599);

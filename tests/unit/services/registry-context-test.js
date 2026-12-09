@@ -30,6 +30,39 @@ module('Unit | Service | registry-context', function (hooks) {
         assert.strictEqual(context.organizationName, 'Registry Demo Buyer');
     });
 
+    test('an instance that registered itself is unlinked until its owner confirmed', async function (assert) {
+        this.owner.register('service:fetch', StubFetchService);
+        const fetch = this.owner.lookup('service:fetch');
+        const context = this.owner.lookup('service:registry-context');
+
+        // Before the context loads, and when not registered, there is no owner to speak of
+        assert.false(context.linked);
+        assert.strictEqual(context.ownerStatus, null);
+        assert.false(context.autoRegister);
+
+        fetch.responses['registry-extensions/context'] = {
+            service_url: 'https://registry.example.test',
+            registered: true,
+            linked: false,
+            owner_status: 'pending',
+            auto_register: true,
+            checkout_available: false,
+        };
+        await context.load();
+        assert.false(context.linked);
+        assert.strictEqual(context.ownerStatus, 'pending');
+        assert.true(context.autoRegister);
+        assert.false(context.checkoutAvailable);
+
+        // An API older than self-registration does not say: a registered instance is linked
+        context.context = { service_url: 'https://registry.example.test', registered: true };
+        assert.true(context.linked);
+        assert.strictEqual(context.ownerStatus, 'confirmed');
+
+        context.context = { service_url: 'https://registry.example.test', registered: true, linked: false };
+        assert.strictEqual(context.ownerStatus, 'none');
+    });
+
     test('sidebar counts load separately and a failure keeps the last ones', async function (assert) {
         this.owner.register('service:fetch', StubFetchService);
         const fetch = this.owner.lookup('service:fetch');

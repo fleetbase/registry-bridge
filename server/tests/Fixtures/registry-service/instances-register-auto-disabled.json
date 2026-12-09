@@ -1,0 +1,13 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/v1/instances/register/auto"
+    },
+    "status": 403,
+    "body": {
+        "errors": [
+            "This registry does not let instances register themselves. Register with a code from your registry organization."
+        ],
+        "code": "auto_register_disabled"
+    }
+}

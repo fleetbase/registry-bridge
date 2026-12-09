@@ -12,6 +12,8 @@ namespace Fleetbase\RegistryBridge\Exceptions;
  */
 class RegistryServiceException extends RegistryException
 {
+    protected ?string $serviceCode = null;
+
     /**
      * @param array<int, string>                $errors
      * @param array<string, array<int, string>> $fields
@@ -47,7 +49,18 @@ class RegistryServiceException extends RegistryException
 
         $message = $errors !== [] ? implode(' ', $errors) : 'The registry service responded with HTTP ' . $status . '.';
 
-        return new static($message, $status, $errors, $fields);
+        $exception              = new static($message, $status, $errors, $fields);
+        $exception->serviceCode = is_array($body) && is_string($body['code'] ?? null) && $body['code'] !== '' ? $body['code'] : null;
+
+        return $exception;
+    }
+
+    /**
+     * The service's own code for the refusal (`instance_revoked`, `auto_register_disabled`, `instance_linked`, …), or null.
+     */
+    public function serviceCode(): ?string
+    {
+        return $this->serviceCode;
     }
 
     public function status(): int

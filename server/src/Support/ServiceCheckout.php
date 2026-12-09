@@ -54,6 +54,10 @@ class ServiceCheckout
             throw new RegistryServiceException('Register this instance with the registry service before purchasing extensions.', 409);
         }
 
+        if (!$config->isLinked()) {
+            throw new RegistryServiceException(ServiceCatalog::OWNER_UNCONFIRMED_REASON, 409);
+        }
+
         if (!static::available($config)) {
             throw new RegistryServiceException(static::unavailableReason(), 409);
         }
