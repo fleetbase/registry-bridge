@@ -1103,7 +1103,7 @@ class ServiceCatalog
         if ($hosting !== 'both' && $hosting !== $kind) {
             return ['code' => 'hosting', 'reason' => $hosting === RegistryConfig::KIND_CLOUD
                 ? 'This extension is only available on Fleetbase Cloud.'
-                : 'This extension is only available on self-hosted instances.'];
+                : 'This extension is only available on self-hosted Fleetbase.'];
         }
 
         if ($isPaid && !$isPurchased && !$linked) {
