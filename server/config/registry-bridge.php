@@ -49,37 +49,46 @@ return [
             // who owns the instance (it is needed to buy extensions, not to install free ones):
             //   always: with every registration, also the unattended ones (deploy, scheduler)
             //   admin:  at onboarding and when an admin opens Extensions; a deploy registers without them (default)
-            //   ask:    only when an admin presses "Send confirmation link"
+            //   ask:    only when an admin asks: "Register now" or "Send confirmation link" in the console, or
+            //           `registry:auto-register --owner`
             'owner' => env('REGISTRY_AUTO_REGISTER_OWNER', 'admin'),
+            // Cron expression `registry:auto-register` runs on until the instance is registered.
             'schedule' => env('REGISTRY_AUTO_REGISTER_SCHEDULE', '*/30 * * * *'),
         ],
         // Cutover freeze: checkout, install, update and uninstall are refused with this message and the console shows
         // it as a banner. `php artisan registry:maintenance on` turns it on at runtime; this variable forces it on.
         'maintenance' => [
             'enabled' => Utils::castBoolean(env('REGISTRY_MAINTENANCE', false)),
+            // The message the refusals and the banner show. Default: RegistryConfig::DEFAULT_MAINTENANCE_MESSAGE.
             'message' => env('REGISTRY_MAINTENANCE_MESSAGE'),
         ],
     ],
     'extensions' => [
+        // For images that ship every extension already installed (Fleetbase Cloud): an install only records it.
         'preinstalled' => Utils::castBoolean(env('REGISTRY_PREINSTALLED_EXTENSIONS', false)),
         'protected_prefixes' => explode(',', env('REGISTRY_PROTECTED_PREFIXES', '@fleetbase,fleetbase,@flb,@fleetbase-extension,@flb-extension'))
     ],
     'auto_update' => [
         // Schedule registry:auto-update, which queues updates allowed by each install's policy (none, patch, minor;
-        // set on the Installed page, `none` by default).
+        // set on the Updates page or with POST ~registry/v1/registry-extensions/{id}/auto-update, `none` by default).
         'enabled' => Utils::castBoolean(env('REGISTRY_AUTO_UPDATE', true)),
+        // Cron expression registry:auto-update runs on. Default: hourly at minute 17.
         'schedule' => env('REGISTRY_AUTO_UPDATE_SCHEDULE', '17 * * * *'),
     ],
     'installer' => [
         // Queue installs and return a job id (the console follows the job). False runs the job inside the request, e.g. where no queue worker runs.
         'async' => Utils::castBoolean(env('REGISTRY_INSTALLER_ASYNC', true)),
+        // The queue installer jobs go on. Run its worker with --tries=1: a job must not be retried by the queue.
         'queue' => env('REGISTRY_INSTALLER_QUEUE', 'installer'),
+        // The queue connection for installer jobs. Default: the application's default connection.
         'connection' => env('REGISTRY_INSTALLER_CONNECTION'),
         // Job records, queue order and the instance lock. Must be shared by the web and queue processes and support locks; null uses the default store (file when that is the null store).
         'cache_store' => env('REGISTRY_INSTALLER_CACHE_STORE'),
-        // Defaults: base_path(), fleetbase.console.path, storage_path('app/registry-installer').
+        // The API checkout Composer and artisan run in. Default: base_path().
         'api_path' => env('REGISTRY_INSTALLER_API_PATH'),
+        // The console engines are added to and rebuilt in. Default: fleetbase.console.path (CONSOLE_PATH, /fleetbase/console).
         'console_path' => env('REGISTRY_INSTALLER_CONSOLE_PATH'),
+        // Scratch space per job (downloads, unpacked releases, the rollback snapshot). Default: storage/app/registry-installer.
         'work_path' => env('REGISTRY_INSTALLER_WORK_PATH'),
         'runtime_engines' => [
             // Where prebuilt engine releases are unpacked, one folder per package. Default: storage/app/registry-runtime-engines,
@@ -106,6 +115,7 @@ return [
         'compat' => [
             // auto: ember-core's check-engine-compat when node and the script exist, else the PHP port. Or node, php.
             'driver' => env('REGISTRY_ENGINE_COMPAT_DRIVER', 'auto'),
+            // How closely a prebuilt engine must match the console's host modules: exact, minor (default) or major.
             'policy' => env('REGISTRY_ENGINE_COMPAT_POLICY', 'minor'),
             // Default: <console>/dist/host-modules.json and <console>/node_modules/@fleetbase/ember-core/bin/check-engine-compat.js.
             // The console's host-modules.json, which prebuilt engines are checked against: a path, or a URL where the
@@ -115,6 +125,7 @@ return [
             'host_modules' => env('REGISTRY_HOST_MODULES_PATH'),
             'script' => env('REGISTRY_ENGINE_COMPAT_SCRIPT'),
         ],
+        // The programs the installer runs, by name on the PATH or by full path.
         'binaries' => [
             'composer' => env('REGISTRY_COMPOSER_BINARY', 'composer'),
             'pnpm' => env('REGISTRY_PNPM_BINARY', 'pnpm'),
@@ -138,9 +149,13 @@ return [
         'batch_artisan' => Utils::castBoolean(env('REGISTRY_INSTALLER_BATCH_ARTISAN', true)),
         // Added to every Composer command the installer runs.
         'composer_flags' => Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::DEFAULT_COMPOSER_FLAGS,
+        // Refuse a release that has no checksums for its downloads.
         'require_checksums' => Utils::castBoolean(env('REGISTRY_INSTALLER_REQUIRE_CHECKSUMS', false)),
+        // Seconds one job may run.
         'timeout' => (int) env('REGISTRY_INSTALLER_TIMEOUT', 7200),
+        // Seconds the instance-wide installer lock lasts, so a crashed worker cannot hold it for ever; keep it above the timeout.
         'lock_seconds' => (int) env('REGISTRY_INSTALLER_LOCK_SECONDS', 10800),
+        // Seconds without a heartbeat after which a running job belonged to a worker that died: its snapshot is rolled back.
         'stale_after' => (int) env('REGISTRY_INSTALLER_STALE_AFTER', 1800),
         'retry_delay' => 15,
         'job_ttl' => 604800,
