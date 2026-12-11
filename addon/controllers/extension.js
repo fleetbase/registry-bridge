@@ -2,9 +2,11 @@ import Controller from '@ember/controller';
 import { inject as service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { htmlSafe } from '@ember/template';
 import { task } from 'ember-concurrency';
 import { isVerified, screenshotsOf } from '../utils/store-model';
 import locateExtension from '../utils/extension-location';
+import sanitizeHtml from '../utils/sanitize-html';
 
 export const TABS = ['overview', 'whats-new', 'support'];
 
@@ -33,6 +35,13 @@ export default class ExtensionController extends Controller {
 
     get tabs() {
         return TABS.map((id) => ({ id, current: id === this.tab }));
+    }
+
+    /**
+     * The listing's promotional text comes from the publisher, so it is sanitised before it is rendered as HTML.
+     */
+    get promotionalHtml() {
+        return htmlSafe(sanitizeHtml(this.extension?.promotional_text));
     }
 
     get verified() {

@@ -153,7 +153,7 @@
                         <p class="rb-prose">{{this.extension.description}}</p>
                     {{/if}}
                     {{#if this.extension.promotional_text}}
-                        <div class="rb-prose extension-details-promo-content">{{html-safe this.extension.promotional_text}}</div>
+                        <div class="rb-prose extension-details-promo-content">{{this.promotionalHtml}}</div>
                     {{/if}}
                     {{#if (or this.highlights.length this.setupSteps.length)}}
                         <div class="rb-cards-2">
