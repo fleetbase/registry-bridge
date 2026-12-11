@@ -5,6 +5,7 @@ namespace Fleetbase\RegistryBridge\Http\Controllers\Internal\v1;
 use Fleetbase\Http\Controllers\Controller;
 use Fleetbase\RegistryBridge\Exceptions\RegistryMaintenanceException;
 use Fleetbase\RegistryBridge\Http\Requests\InstallExtensionRequest;
+use Fleetbase\RegistryBridge\Http\Requests\UninstallExtensionRequest;
 use Fleetbase\RegistryBridge\Models\RegistryServiceInstall;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerException;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
@@ -33,7 +34,7 @@ class ExtensionInstallerController extends Controller
      * Queue an uninstall of an extension for the current company. Same
      * responses as install(); progress arrives on `uninstall.{company}.{extension}`.
      */
-    public function uninstall(InstallExtensionRequest $request, InstallerService $installer)
+    public function uninstall(UninstallExtensionRequest $request, InstallerService $installer)
     {
         return $this->enqueue($installer, 'uninstall', $request);
     }
