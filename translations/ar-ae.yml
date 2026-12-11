@@ -222,9 +222,12 @@ registry-bridge:
     details: التفاصيل التقنية
     requires: "يتطلب وحدة التحكم {console} وواجهة core API {api}"
     current: "يعمل هذا المثيل بوحدة التحكم {console} وواجهة core API {api}"
+    requires-extension: "يتطلب {name} {range}؛ لدى هذا المثيل {installed}"
+    requires-extension-missing: "يتطلب {name} {range}؛ غير مثبّتة هنا"
     verdicts:
       ready: جاهز للتثبيت
       needs_update: يحتاج إلى تحديث Fleetbase أولًا
+      needs_extension_update: "يحتاج إلى تحديث {name} أولًا"
       unavailable: "غير متاح هنا"
       not_on_cloud: "ليست على Fleetbase Cloud بعد"
     reasons:
@@ -233,6 +236,9 @@ registry-bridge:
       console_too_old: تتطلب هذه الإضافة إصدارًا أحدث من وحدة تحكم Fleetbase. اطلب من المسؤول تحديث Fleetbase، ثم ثبّتها.
       core_too_new: لم تُحدَّث هذه الإضافة بعد لإصدار Fleetbase الذي تستخدمه.
       console_too_new: لم تُحدَّث هذه الإضافة بعد لإصدار وحدة تحكم Fleetbase الذي تستخدمه.
+      missing_extension: "تتطلب هذه الإضافة {name} ({range})، وهي غير مثبّتة على Fleetbase هذا. ثبّتها أولًا."
+      extension_too_new: "تعمل هذه الإضافة مع {name} {range}، ولدى Fleetbase هذا {installed}. لم تُحدَّث بعد لهذا الإصدار."
+      extension_too_old: "تتطلب هذه الإضافة {name} {range}، ولدى Fleetbase هذا {installed}. اطلب من المسؤول تحديث {name}، ثم ثبّتها."
       hosting-cloud: هذه الإضافة متاحة فقط على Fleetbase Cloud.
       hosting-self-hosted: هذه الإضافة متاحة فقط على Fleetbase المستضاف ذاتيًا.
       no_release: لا يوجد إصدار من هذه الإضافة لتثبيته بعد.
@@ -276,6 +282,7 @@ registry-bridge:
       inline:
         ready: يعمل مع Fleetbase لديك
         needs_update: يحتاج إلى تحديث Fleetbase
+        needs_extension_update: "يحتاج إلى تحديث {name}"
         unavailable: "غير متاح هنا"
         not_on_cloud: "ليست على Fleetbase Cloud بعد"
       short:

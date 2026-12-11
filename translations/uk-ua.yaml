@@ -222,9 +222,12 @@ registry-bridge:
     details: Технічні деталі
     requires: "Потрібні консоль {console} і core API {api}"
     current: "Цей екземпляр працює на консолі {console} і core API {api}"
+    requires-extension: "Потрібне {name} {range}; у цьому екземплярі {installed}"
+    requires-extension-missing: "Потрібне {name} {range}; тут не встановлено"
     verdicts:
       ready: Готово до встановлення
       needs_update: Спершу потрібно оновити Fleetbase
+      needs_extension_update: "Спершу потрібно оновити {name}"
       unavailable: "Тут недоступно"
       not_on_cloud: "Ще немає у Fleetbase Cloud"
     reasons:
@@ -233,6 +236,9 @@ registry-bridge:
       console_too_old: Для цього розширення потрібна новіша версія консолі Fleetbase. Попросіть адміністратора оновити Fleetbase, а потім встановіть його.
       core_too_new: Це розширення ще не оновлено для вашої версії Fleetbase.
       console_too_new: Це розширення ще не оновлено для вашої версії консолі Fleetbase.
+      missing_extension: "Для цього розширення потрібне {name} ({range}), яке не встановлено в цьому Fleetbase. Спершу встановіть його."
+      extension_too_new: "Це розширення працює з {name} {range}, а в цьому Fleetbase {installed}. Його ще не оновлено для цієї версії."
+      extension_too_old: "Для цього розширення потрібне {name} {range}, а в цьому Fleetbase {installed}. Попросіть адміністратора оновити {name}, а потім встановіть його."
       hosting-cloud: Це розширення доступне лише у Fleetbase Cloud.
       hosting-self-hosted: Це розширення доступне лише для самостійно розгорнутого Fleetbase.
       no_release: Для цього розширення ще немає версії для встановлення.
@@ -276,6 +282,7 @@ registry-bridge:
       inline:
         ready: Працює з вашим Fleetbase
         needs_update: Потрібне оновлення Fleetbase
+        needs_extension_update: "Потрібне оновлення {name}"
         unavailable: "Тут недоступно"
         not_on_cloud: "Ще немає у Fleetbase Cloud"
       short:
