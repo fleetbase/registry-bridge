@@ -222,9 +222,12 @@ registry-bridge:
     details: Technical details
     requires: "Needs console {console} and core API {api}"
     current: "This instance runs console {console} and core API {api}"
+    requires-extension: "Needs {name} {range}; this instance has {installed}"
+    requires-extension-missing: "Needs {name} {range}; not installed here"
     verdicts:
       ready: Ready to install
       needs_update: Needs a Fleetbase update first
+      needs_extension_update: "Needs an update of {name} first"
       unavailable: "Not available here"
       not_on_cloud: "Not on Fleetbase Cloud yet"
     reasons:
@@ -233,6 +236,9 @@ registry-bridge:
       console_too_old: This extension needs a newer version of the Fleetbase console. Ask your administrator to update Fleetbase, then install it.
       core_too_new: "This extension hasn't been updated for your version of Fleetbase yet."
       console_too_new: "This extension hasn't been updated for your version of the Fleetbase console yet."
+      missing_extension: "This extension needs {name} ({range}), which isn't installed on this Fleetbase. Install it first."
+      extension_too_new: "This extension works with {name} {range}, and this Fleetbase has {installed}. It hasn't been updated for that version yet."
+      extension_too_old: "This extension needs {name} {range}, and this Fleetbase has {installed}. Ask your administrator to update {name}, then install it."
       hosting-cloud: This extension is only available on Fleetbase Cloud.
       hosting-self-hosted: This extension is only available on self-hosted Fleetbase.
       no_release: "There's no version of this extension to install yet."
@@ -276,6 +282,7 @@ registry-bridge:
       inline:
         ready: Works with your Fleetbase
         needs_update: Needs a Fleetbase update
+        needs_extension_update: "Needs an update of {name}"
         unavailable: "Not available here"
         not_on_cloud: "Not on Fleetbase Cloud yet"
       short:

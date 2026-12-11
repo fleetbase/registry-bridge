@@ -178,6 +178,11 @@ export function detailCta(extension = {}, { canInstall = true, canPurchase = tru
     }
 
     if (code === 'licence_required' && get(extension, 'meta.purchase_available') === true) {
+        // Nobody should pay for an extension this Fleetbase cannot run: the verdict comes before Buy
+        const verdict = get(extension, 'meta.compatibility.verdict');
+        if (verdict === 'needs_update' || verdict === 'unavailable') {
+            return { kind: CTA.BLOCKED, reason: null, code: get(extension, 'meta.compatibility.reason') || code };
+        }
         return canPurchase ? { kind: CTA.PURCHASE } : { kind: CTA.UNAUTHORIZED, permission: PERMISSIONS.purchase };
     }
 
