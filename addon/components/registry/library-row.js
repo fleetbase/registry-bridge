@@ -85,7 +85,7 @@ export default class RegistryLibraryRowComponent extends Component {
     }
 
     get canRemove() {
-        return this.extension.is_installed === true && this.extension.core_extension !== true && this.abilities.can(PERMISSIONS.uninstall);
+        return this.extension.is_installed === true && this.abilities.can(PERMISSIONS.uninstall);
     }
 
     get removal() {

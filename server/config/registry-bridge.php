@@ -62,7 +62,6 @@ return [
     ],
     'extensions' => [
         'preinstalled' => Utils::castBoolean(env('REGISTRY_PREINSTALLED_EXTENSIONS', false)),
-        'protected_prefixes' => explode(',', env('REGISTRY_PROTECTED_PREFIXES', '@fleetbase,fleetbase,@flb,@fleetbase-extension,@flb-extension'))
     ],
     'auto_update' => [
         // Schedule registry:auto-update, which queues updates allowed by each install's policy (none, patch, minor;

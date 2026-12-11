@@ -76,6 +76,11 @@ module('Unit | Utility | extension-state', function () {
             'a purchased but blocked listing opens the details'
         );
 
+        const granted = cardModel(listing({ payment_required: true, price: 5900, is_purchased: false, is_licensed: true }));
+        assert.strictEqual(granted.state, 'purchased', 'access granted by the publisher installs like a purchase');
+        assert.strictEqual(granted.priceBadge.label.key, 'registry-bridge.card.licensed');
+        assert.strictEqual(granted.action.kind, 'install');
+
         const onSale = cardModel(listing({ payment_required: true, price: 9900, sale_price: 7900, on_sale: true }));
         assert.deepEqual([onSale.priceBadge.amount, onSale.priceBadge.original], [7900, 9900]);
         assert.true(cardModel(listing({ is_installed: true })).action.disabled);

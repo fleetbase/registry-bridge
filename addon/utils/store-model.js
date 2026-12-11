@@ -127,7 +127,7 @@ export function buttonState(extension = {}, { progress = null, canInstall = true
             if (verdict === 'unavailable') {
                 return { kind: 'unavailable', primary: false, disabled: true };
             }
-            return price.free || extension.is_purchased === true ? { kind: 'get', primary: true, price } : { kind: 'buy', primary: true, price };
+            return price.free || extension.is_purchased === true || extension.is_licensed === true ? { kind: 'get', primary: true, price } : { kind: 'buy', primary: true, price };
     }
 }
 

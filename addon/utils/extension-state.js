@@ -79,7 +79,7 @@ export function cardState(extension = {}) {
     }
 
     const price = priceOf(extension);
-    if (!price.free && extension.is_purchased === true) {
+    if (!price.free && (extension.is_purchased === true || extension.is_licensed === true)) {
         return 'purchased';
     }
     if (!price.free && price.original !== null) {
@@ -122,7 +122,8 @@ export function cardModel(extension = {}) {
             action = { kind: 'update', label: label('card.update-to', { version: latest }), type: 'primary', permission: PERMISSIONS.install };
             break;
         case 'purchased':
-            priceBadge = { label: label('card.purchased'), status: 'success' };
+            // Bought, or given access by the publisher (a grant)
+            priceBadge = { label: label(extension.is_purchased === true ? 'card.purchased' : 'card.licensed'), status: 'success' };
             badges.push({ label: label('card.ready-to-install'), status: 'info' });
             action =
                 extension.is_installable === false

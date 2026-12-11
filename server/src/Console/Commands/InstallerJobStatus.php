@@ -8,6 +8,9 @@ use Illuminate\Console\Command;
 /**
  * Status of a queued installer job, for `flb` to follow the jobs registry:install, registry:update and
  * registry:uninstall print.
+ *
+ * The exit code says how the job stands, so scripts can poll it: 0 completed, 1 failed (or no such job),
+ * 2 still queued or running.
  */
 class InstallerJobStatus extends Command
 {
@@ -16,11 +19,16 @@ class InstallerJobStatus extends Command
      */
     public const LOG_TAIL = 10;
 
+    /**
+     * Exit code while the job is still queued or running.
+     */
+    public const PENDING = 2;
+
     protected $signature = 'registry:job
                             {id : Installer job id}
                             {--json : Print the job record as JSON}';
 
-    protected $description = 'Show the status of an installer job.';
+    protected $description = 'Show the status of an installer job. Exits 0 when it completed, 1 when it failed or was not found, 2 while it is queued or running.';
 
     public function handle(InstallerJobStore $jobs): int
     {
@@ -44,7 +52,21 @@ class InstallerJobStatus extends Command
             $this->describe($job);
         }
 
-        return self::SUCCESS;
+        return static::exitCode($job);
+    }
+
+    /**
+     * 0 for a completed job, 1 for a failed one, 2 while it is queued or running.
+     *
+     * @param array<string, mixed> $job
+     */
+    public static function exitCode(array $job): int
+    {
+        return match ($job['status'] ?? null) {
+            'completed' => self::SUCCESS,
+            'failed'    => self::FAILURE,
+            default     => self::PENDING,
+        };
     }
 
     /**

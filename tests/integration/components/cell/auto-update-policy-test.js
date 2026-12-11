@@ -55,12 +55,9 @@ module('Integration | Component | cell/auto-update-policy', function (hooks) {
         assert.dom('[data-test-auto-update-failed]').hasAttribute('title', 'Last automatic update to v1.2.0 failed; it is not retried until a newer release appears.');
     });
 
-    test('core services and rows without a policy show nothing', async function (assert) {
-        this.set('row', { id: 'fleet-ops', name: 'FleetOps', core_extension: true, auto_update: 'none' });
-        await render(hbs`<Cell::AutoUpdatePolicy @row={{this.row}} />`);
-        assert.dom('[data-test-auto-update]').doesNotExist();
-
+    test('rows without a policy show nothing', async function (assert) {
         this.set('row', { id: 'ext_2', name: 'Older payload' });
+        await render(hbs`<Cell::AutoUpdatePolicy @row={{this.row}} />`);
         assert.dom('[data-test-auto-update]').doesNotExist();
     });
 });
