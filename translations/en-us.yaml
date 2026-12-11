@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: Free
     purchased: Purchased
+    licensed: Licensed
     on-sale: On sale
     installed: Installed
     installed-version: "Installed v{version}"
@@ -159,7 +160,6 @@ registry-bridge:
     status:
       up-to-date: Up to date
       update-available: Update available
-      core: Core service
   purchased:
     status:
       installed: "Installed v{version}"

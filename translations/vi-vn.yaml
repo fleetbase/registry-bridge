@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: Miễn phí
     purchased: Đã mua
+    licensed: Đã cấp phép
     on-sale: Đang giảm giá
     installed: Đã cài đặt
     installed-version: "Đã cài v{version}"
@@ -159,7 +160,6 @@ registry-bridge:
     status:
       up-to-date: Đã cập nhật
       update-available: Có bản cập nhật
-      core: Dịch vụ lõi
   purchased:
     status:
       installed: "Đã cài v{version}"

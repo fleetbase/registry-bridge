@@ -26,6 +26,7 @@ module('Unit | Utility | store-model', function () {
     test('the button follows the listing state', function (assert) {
         assert.strictEqual(buttonState(listing({ payment_required: false })).kind, 'get');
         assert.strictEqual(buttonState(listing({ payment_required: true, price: 900 }), {}).kind, 'buy');
+        assert.strictEqual(buttonState(listing({ payment_required: true, price: 900, is_licensed: true }), {}).kind, 'get', 'a granted licence installs without buying');
         assert.strictEqual(buttonState(listing({ is_installed: true })).kind, 'open');
         assert.strictEqual(buttonState(listing({ is_installed: true, update_available: true, latest_version: '1.3.0' })).kind, 'update');
         assert.strictEqual(buttonState(listing({}, verdict('needs_update', 'console_too_old'))).kind, 'blocked');

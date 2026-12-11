@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: مجانية
     purchased: مشتراة
+    licensed: مرخّصة
     on-sale: عرض خاص
     installed: مثبتة
     installed-version: "مثبت الإصدار v{version}"
@@ -159,7 +160,6 @@ registry-bridge:
     status:
       up-to-date: محدّثة
       update-available: يتوفر تحديث
-      core: خدمة أساسية
   purchased:
     status:
       installed: "مثبت الإصدار v{version}"
