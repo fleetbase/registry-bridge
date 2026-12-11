@@ -763,7 +763,7 @@ class ServiceCatalog
         } elseif ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
             && static::installMode($packages['npm'], $nextDist, $console) === 'build') {
             // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
-            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own."];
+            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Where the console's source is on the API's server, REGISTRY_INSTALLER_CONSOLE_BUILD=true allows it."];
         }
         $blockedReason = $blocked['reason'] ?? null;
 

@@ -156,3 +156,23 @@ test('the installer can rebuild the console only where the console is on this ho
         ->and($local->consoleBuild)->toBeTrue()
         ->and($forced->consoleBuild)->toBeTrue();
 });
+
+test('a source install, with the console checkout on this host, may rebuild the console by default', function () {
+    $console = sys_get_temp_dir() . '/registry-console-' . bin2hex(random_bytes(4));
+    mkdir($console);
+
+    try {
+        $empty = Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::fromArray(['api_path' => '/tmp', 'console_path' => $console]);
+        file_put_contents($console . '/package.json', '{"name":"@fleetbase/console"}');
+        $source = Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::fromArray(['api_path' => '/tmp', 'console_path' => $console]);
+        $off    = Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::fromArray(['api_path' => '/tmp', 'console_path' => $console, 'console_build' => false]);
+
+        // The Docker image's API container has an empty console folder
+        expect($empty->consoleBuild)->toBeFalse()
+            ->and($source->consoleBuild)->toBeTrue()
+            ->and($off->consoleBuild)->toBeFalse();
+    } finally {
+        @unlink($console . '/package.json');
+        @rmdir($console);
+    }
+});
