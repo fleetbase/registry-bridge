@@ -303,7 +303,7 @@ An automatic update goes through the same installer job as the Update button. A 
 | `registry:install <extension>` | Queue an install. Takes a public id, slug or package name, with `--release=` or `name@version`. |
 | `registry:update <extension>` | Queue an update to the current release, or to `--release=`. |
 | `registry:uninstall <extension>` | Queue a removal. |
-| `registry:job <id>` | Show an installer job's status. |
+| `registry:job <id>` | Show an installer job's status; `--json` prints the job record. Exits 0 when the job completed, 1 when it failed (or there is no such job), 2 while it is still queued or running. |
 | `registry:auto-update` | Queue the updates each install's policy allows. `--dry-run` shows them without queueing. |
 | `registry:compat` | Check installed extensions against a target Fleetbase version. Exits 0 when nothing is blocked, 1 when something is, 2 when the check couldn't run. |
 | `registry:maintenance on\|off\|status` | Turn the freeze on installs and purchases on or off. |
