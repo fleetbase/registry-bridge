@@ -130,8 +130,10 @@ return [
         // an installer worker in the same container as Octane (the Docker image's REGISTRY_INSTALLER_WORKER); a
         // failed reload is logged, never fails the job.
         'reload_octane' => Utils::castBoolean(env('REGISTRY_INSTALLER_RELOAD_OCTANE', false)),
-        // Can the installer rebuild the console (extensions without ready-built console files)? Unset: only when the
-        // console is on this host (no runtime engines served to a separate console, i.e. not the Docker setup).
+        // Can the installer rebuild the console (extensions without ready-built console files, or files this console
+        // refuses)? Unset: yes when the console's source checkout is on this host (a package.json at the console path,
+        // as on a source install) or REGISTRY_RUNTIME_ENGINES_BASE_URL is set; no in the Docker image. When it can't,
+        // such an install is refused before anything changes, from the console and `registry:install` alike.
         'console_build' => env('REGISTRY_INSTALLER_CONSOLE_BUILD') === null ? null : Utils::castBoolean(env('REGISTRY_INSTALLER_CONSOLE_BUILD')),
         // Run package discovery, the cache commands and the Octane reload in one artisan process
         // (`registry:installer-refresh`) rather than booting the API once per command.

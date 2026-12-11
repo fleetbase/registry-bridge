@@ -159,6 +159,7 @@ class ExtensionInstaller
                 $ctx->engineRelease = EngineRelease::extract($ctx->downloads[Artifact::DIST], $directory . '/dist', (string) $release->enginePackage);
                 $ctx->log->add(sprintf('Verified %s@%s (%d files)', $ctx->engineRelease->name(), $ctx->engineRelease->version(), count($ctx->engineRelease->manifest['files'] ?? [])));
             }
+            $this->refuseConsoleBuild($ctx, $release);
         });
 
         $this->stage($ctx, 'snapshot', 'snapshot.create', function () use ($ctx, $release) {
@@ -289,6 +290,27 @@ class ExtensionInstaller
         }
 
         $this->stage($ctx, 'record', 'install.record', fn () => $this->recorder->remove($ctx->company, $ctx->extension));
+    }
+
+    /**
+     * Stop before anything changes when the release would need a console rebuild and this instance may not rebuild
+     * its console (`REGISTRY_INSTALLER_CONSOLE_BUILD`, see `InstallerConfig::consoleCanBuild()`): the same verdict
+     * the console shows as "Not available here", now also for `registry:install` and the API.
+     */
+    private function refuseConsoleBuild(InstallContext $ctx, Release $release): void
+    {
+        if ($release->enginePackage === null || $this->config->consoleBuild) {
+            return;
+        }
+
+        $why = $ctx->engineRelease === null
+            ? (is_string($ctx->result['prebuilt_skipped'] ?? null) ? $ctx->result['prebuilt_skipped'] : sprintf('%s %s has no prebuilt dist.', $release->enginePackage, $release->version))
+            : $this->prebuiltRefusal($ctx, $release);
+        if ($why === null) {
+            return;
+        }
+
+        throw new \RuntimeException(sprintf('%s needs the console to be rebuilt, and this instance does not rebuild its console: %s Set REGISTRY_INSTALLER_CONSOLE_BUILD=true where the console\'s source checkout is on this host (REGISTRY_INSTALLER_CONSOLE_PATH) and pnpm can build it.', $release->enginePackage, rtrim($why, '.') . '.'));
     }
 
     /**
