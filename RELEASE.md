@@ -1,29 +1,20 @@
-> v0.5.0 ~ "A self-hosted Fleetbase registers itself with the registry"
+> v0.5.1 ~ "CI runs stop registering, and upgraded instances report their versions"
 
 ---
 ## Highlights
 
-- **No code to paste, no sign-up first.** A self-hosted instance now asks the Registry Service for its instance token by itself. The service creates the instance and an organization for it and answers with the token, so Extensions can install free extensions straight away. Until now an instance stayed unregistered until an admin created a code in a registry organization and pasted it into Registry Config, which most installs never did.
+- **CI runs and developer machines no longer register themselves on their own.** When `APP_URL` is not a public address (`localhost`, a loopback address, a name without a dot, or a name under `.test`, `.local`, `.localhost`, `.internal`, `example.com` and the like) or `APP_ENV` is `testing`, onboarding, deploys and the scheduler leave the instance unregistered. Every CI run that started a fresh stack used to add a new instance to the registry. Such an instance registers when it is asked: an admin opening Extensions, an install, or `php artisan registry:auto-register`. Local development works as before. A private network address such as `192.168.1.20` is treated as a real install.
 
-- **It happens on install and on upgrade.** Onboarding registers the instance when it creates the first admin. An existing instance registers on its first boot after the upgrade, because the deploy script already runs `registry:init`. The scheduler tries every 30 minutes (`registry:auto-register`), and so does an admin opening Extensions. Nothing is sent again once the instance is registered.
+- **An upgraded instance tells the registry its new versions.** The registry answers updates and compatibility for the console and API versions it has for an instance, and until now it only learned them at registration. On boot and with each scheduled check, a registered instance now compares the versions it runs with the ones the registry has and, when they differ, sends them (`PATCH /v1/instances/me`). The instance token stays the same. This covers Fleetbase Cloud too (`registry:cloud-register`).
 
-- **A failure never breaks anything.** A registry that cannot be reached does not fail a boot, a deploy, onboarding or a page. The attempt is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. Registry Config shows what stopped the last attempt and has a **Register now** button.
-
-- **Buying waits for the owner to confirm.** The registry emails the first admin a link. Using it creates their registry account, or attaches the instance to the account they already have. Until then free extensions install and update, and a paid extension says that buying needs a confirmed registry account. An admin can send the link again from Registry Config, to the first admin or to another address.
-
-- **What leaves the instance is stated, and limited.** A registration sends the app name, the app URL, the API and console versions and a random key the instance generates. The first admin's name and email address are sent only for the owner confirmation, and by default never from a deploy or the scheduler: at onboarding, or when an admin opens Extensions.
-
-- **Registering with a code is unchanged.** A code still attaches an instance to a registry organization you already have. Instances that were registered with a code are left as they are: nothing is sent for them.
+- **An install registers first.** An install or update asked for while the instance is not registered (from the console or `registry:install`) registers it first instead of failing.
 
 ---
 ## Upgrading
 
-- Needs Registry Service v2.2.0 or later. Against an older service the instance stays unregistered, as before, and tries again once a day.
-- No migrations. The instance's key and what it remembers about registering are two new rows in `settings`.
-- `REGISTRY_AUTO_REGISTER=false` turns it off; the instance then registers with a code only.
-- `REGISTRY_AUTO_REGISTER_OWNER` decides when the first admin's name and email are sent: `always` (also from a deploy and the scheduler), `admin` (the default: at onboarding and when an admin opens Extensions) or `ask` (only when an admin presses **Send confirmation link**, or `registry:auto-register --owner`).
-- `REGISTRY_AUTO_REGISTER_SCHEDULE` changes when the scheduler tries (`*/30 * * * *`).
-- The first admin is the earliest created user of type `admin`; the lowest id breaks a tie, and an admin without a usable email address is passed over.
-- Unregistering in Registry Config stops the instance from registering itself until an admin registers it again.
-- Fleetbase Cloud is not affected: it registers through its platform secret.
-- Update the console package together with the server package, for the notices and the owner confirmation in Registry Config.
+- Version reports need Registry Service v2.3.0. Against an older service nothing changes: the registry keeps the versions from the registration, and the bridge asks again once a day.
+- No migrations, no new settings.
+- The scheduler now runs `registry:auto-register --scheduled`. Run by hand, `registry:auto-register` registers an instance on a placeholder host too.
+- `GET ~registry/v1/registration-notice` gains `on_demand`, true for an instance that onboarding does not register.
+- On a placeholder host with `REGISTRY_AUTO_REGISTER_OWNER=admin` (the default), the first admin's name and email go only when an admin presses **Send confirmation link**. `always` still sends them with every registration.
+- CI workflows should still set `REGISTRY_AUTO_REGISTER=false`: a CI stack on a public host name would otherwise register.
