@@ -83,7 +83,7 @@ test('registry:register --json stores the token encrypted and prints the summary
     $request  = $this->service->requestsTo('POST', 'v1/instances/register')[0];
     expect($code)->toBe(0)
         ->and($output)->not->toContain(RegistryServiceFake::INSTANCE_TOKEN)
-        ->and(array_keys($summary))->toBe(['id', 'name', 'host', 'kind', 'status', 'organization', 'linked', 'owner_status', 'service_url', 'token_hint', 'registered_at', 'rotated'])
+        ->and(array_keys($summary))->toBe(['id', 'name', 'host', 'kind', 'status', 'organization', 'linked', 'owner_status', 'service_url', 'token_hint', 'registered_at', 'rotated', 'reported_versions'])
         // A service that does not say (one older than self-registration) means an instance registered with a code
         ->and($summary['linked'])->toBeTrue()
         ->and($summary['rotated'])->toBeFalse()

@@ -145,11 +145,16 @@ A self-hosted instance asks the Registry Service for its token without a code (`
 | --- | --- |
 | Install | Onboarding creates the first admin; the instance registers after that response. |
 | Upgrade, and every boot | `registry:init`, which the deploy script already runs. |
-| Every 30 minutes | `registry:auto-register` from the scheduler, beside `registry:auto-update`. |
+| Every 30 minutes | `registry:auto-register --scheduled` from the scheduler, beside `registry:auto-update`. |
 | An admin opens Extensions | After the page's response, when there is still something to do. |
-| An admin asks | **Register now** in Registry Config, or `php artisan registry:auto-register --force`. |
+| An install or update | `registry:install` or the console's Install, when the instance is not registered yet. |
+| An admin asks | **Register now** in Registry Config, or `php artisan registry:auto-register` (`--force` also skips the wait after a failure). |
 
-Once registered it sends nothing more, apart from checking its token on a deploy and every six hours. None of these can fail a boot, a deploy, onboarding or a page: a failure is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. A refusal by the service (it has self-registration turned off, or revoked the instance) is tried again after a day. Registry Config shows what stopped the last attempt.
+**Developer machines and CI runs register only when asked.** When `APP_URL` is not a public address (`localhost`, a loopback address such as `127.0.0.1`, a name without a dot, or a name under `.test`, `.local`, `.localhost`, `.internal`, `.lan`, `example.com`, …; a private network address such as `192.168.1.20` counts as public) or `APP_ENV` is `testing`, onboarding, deploys and the scheduler do not register the instance. A CI run that starts a fresh stack would otherwise add a new instance to the registry every time. It registers when an admin opens Extensions, before an install, or with `php artisan registry:auto-register`, which is all local development needs, and with `REGISTRY_AUTO_REGISTER_OWNER=admin` the first admin's address goes only when an admin presses **Send confirmation link**. CI workflows should still set `REGISTRY_AUTO_REGISTER=false`.
+
+Once registered it sends nothing more, apart from checking its token on a deploy and every six hours, and telling the service its versions after an upgrade.
+
+**Versions after an upgrade.** The service answers updates and compatibility for the console and API versions it has for the instance. On boot and with each scheduled check (`registry:auto-register`, and `registry:cloud-register` on Fleetbase Cloud), a registered instance compares the versions it runs with the ones the service last returned and, when they differ, sends them (`PATCH /v1/instances/me`). The token stays the same. A registry older than v2.3.0 does not take them; the bridge then asks again after a day and the service keeps the versions from the registration. None of these can fail a boot, a deploy, onboarding or a page: a failure is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. A refusal by the service (it has self-registration turned off, or revoked the instance) is tried again after a day. Registry Config shows what stopped the last attempt.
 
 **What leaves the instance.** A registration sends the app name (`APP_NAME`), the app URL (`APP_URL`), the API and console versions, and a random key the instance generates and keeps in its settings. With its URL, the key lets the service find the same instance again if the token is lost. Nothing about users is in it.
 
@@ -167,7 +172,7 @@ They are sent by themselves once. After that only **Send confirmation link** sen
 
 **Until the owner confirms**, free extensions install and update, and a paid extension says that buying needs a confirmed registry account. The console notices the confirmation the next time it reads the catalog; nothing has to be registered again.
 
-**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry.
+**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, on_demand, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry. `on_demand` is true for a developer machine or CI run, which onboarding does not register.
 
 **Turning it off.** `REGISTRY_AUTO_REGISTER=false` sends nothing and leaves registering to a code. Unregistering in Registry Config also stops it, until an admin registers the instance again. It never runs on Fleetbase Cloud, which registers through its platform secret.
 
@@ -299,7 +304,7 @@ An automatic update goes through the same installer job as the Update button. A 
 | Command | What it does |
 | --- | --- |
 | `registry:register` | Register this instance with a registration code. |
-| `registry:auto-register` | Register this self-hosted instance without a code; does nothing once it is registered. `--force` tries now, `--owner` also has the confirmation link emailed to the first admin, `--json`. |
+| `registry:auto-register` | Register this self-hosted instance without a code, also on a placeholder host; does nothing once it is registered, apart from reporting new versions. `--force` tries now, `--owner` also has the confirmation link emailed to the first admin, `--scheduled` is the scheduler's run (leaves a placeholder host alone), `--json`. |
 | `registry:install <extension>` | Queue an install. Takes a public id, slug or package name, with `--release=` or `name@version`. |
 | `registry:update <extension>` | Queue an update to the current release, or to `--release=`. |
 | `registry:uninstall <extension>` | Queue a removal. |

@@ -2,6 +2,7 @@
 
 namespace Fleetbase\RegistryBridge\Console\Commands;
 
+use Fleetbase\RegistryBridge\Support\AutoRegistration;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerException;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
 use Illuminate\Console\Command;
@@ -22,6 +23,10 @@ abstract class InstallerCommand extends Command
     public function handle(InstallerService $installer): int
     {
         [$extension, $version] = $this->extensionAndVersion();
+        if ($this->action !== 'uninstall') {
+            // Not registered yet (a placeholder host registers only on demand): register first, as the console does
+            AutoRegistration::beforeInstall();
+        }
 
         try {
             $job = $installer->request($this->action, $extension, $version, $this->stringOption('company'), null, (bool) $this->option('sync'));

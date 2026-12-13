@@ -474,6 +474,26 @@ class RegistryClient
     }
 
     /**
+     * Tell the service the versions this instance runs now (`PATCH /v1/instances/me`), after an upgrade, without
+     * registering again: the service answers updates and compatibility from them. A service without the endpoint
+     * answers 404 or 405, which surfaces as a `RegistryServiceException`.
+     *
+     * @param array{console_version?: string, api_version?: string} $versions
+     *
+     * @return array<string, mixed> the instance as the service has it now
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function reportVersions(array $versions): array
+    {
+        $this->requireToken();
+        $body = $this->send('patch', static::INSTANCE_PATH, $versions);
+        $this->forgetInstanceState();
+
+        return is_array($body['instance'] ?? null) ? $body['instance'] : [];
+    }
+
+    /**
      * Register this API as the cloud instance (`POST /v1/instances/register/cloud`). The body is sent exactly as
      * signed; see `CloudRegistration`.
      *
@@ -712,6 +732,7 @@ class RegistryClient
                 'delete' => $request->delete($path, $payload),
                 'get'    => $request->get($path, $payload),
                 'put'    => $request->put($path, $payload),
+                'patch'  => $request->patch($path, $payload),
                 default  => $request->post($path, $payload),
             };
         } catch (\Throwable $e) {
