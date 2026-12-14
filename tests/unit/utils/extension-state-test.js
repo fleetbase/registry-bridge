@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { CARD_STATES, CTA, PERMISSIONS, cardModel, cardState, detailCta, priceOf, unavailableReason } from '@fleetbase/registry-bridge-engine/utils/extension-state';
+import { CARD_STATES, CTA, PERMISSIONS, cardModel, cardState, detailCta, planOf, priceOf, subscriptionOf, unavailableReason } from '@fleetbase/registry-bridge-engine/utils/extension-state';
 
 const listing = (attrs = {}, meta = {}) => ({ source: 'registry-service', is_installable: true, ...attrs, meta: { source: 'registry-service', ...meta } });
 const cloudOnly = (attrs = {}) =>
@@ -24,7 +24,13 @@ module('Unit | Utility | extension-state', function () {
     });
 
     test('a sale price only counts when it is lower than the list price', function (assert) {
-        assert.deepEqual(priceOf({ payment_required: true, price: 9900, sale_price: 7900, on_sale: true, currency: 'EUR' }), { free: false, amount: 7900, original: 9900, currency: 'EUR' });
+        assert.deepEqual(priceOf({ payment_required: true, price: 9900, sale_price: 7900, on_sale: true, currency: 'EUR' }), {
+            free: false,
+            amount: 7900,
+            original: 9900,
+            currency: 'EUR',
+            subscription: false,
+        });
         assert.strictEqual(priceOf({ payment_required: true, price: 9900, sale_price: 12000, on_sale: true }).original, null);
         assert.strictEqual(cardState({ payment_required: true, price: 9900, sale_price: 9900, on_sale: true }), 'paid');
         assert.true(priceOf({ payment_required: false, price: 9900 }).free);
@@ -124,5 +130,40 @@ module('Unit | Utility | extension-state', function () {
         });
         assert.strictEqual(detailCta(listing({ payment_required: true, price: 4900, is_purchased: true, latest_version: '1.0.0' })).kind, CTA.INSTALL, 'a purchased listing installs');
         assert.strictEqual(detailCta(cloudOnly({ payment_required: true, price: 1900 })).kind, CTA.BLOCKED, 'another hosting cannot be bought here');
+    });
+
+    test('a subscription listing is priced by its first plan, with its plans and trial', function (assert) {
+        const plans = [
+            { interval: 'month', amount: 1900 },
+            { interval: 'year', amount: 19000 },
+        ];
+        const extension = { payment_required: true, price: 1900, price_model: 'subscription', plans, trial_days: 14, currency: 'USD', sale_price: 900, on_sale: true };
+
+        assert.deepEqual(
+            priceOf(extension),
+            { free: false, amount: 1900, original: null, currency: 'USD', subscription: true, interval: 'month', plans, trialDays: 14 },
+            'no sale on a subscription'
+        );
+        assert.deepEqual(planOf(extension, 'year'), { interval: 'year', amount: 19000 });
+        assert.deepEqual(planOf(extension, 'week'), { interval: 'month', amount: 1900 }, 'an unknown plan falls back to the first');
+        assert.strictEqual(planOf({ payment_required: true, price: 4900, price_model: 'one_time' }), null);
+        assert.false(priceOf({ payment_required: true, price: 4900, price_model: 'subscription', plans: [] }).subscription, 'without plans it is priced once');
+        assert.strictEqual(cardModel(listing(extension)).priceBadge.interval, 'month');
+        assert.strictEqual(cardModel(listing({ ...extension, is_purchased: true, is_subscribed: true })).priceBadge.label.key, 'registry-bridge.card.subscribed');
+    });
+
+    test('a subscription says whether it runs, ends with its period or has ended', function (assert) {
+        const held = (subscription, meta = {}) =>
+            listing({}, { licence_state: 'active', subscription: { id: 'sub_1', status: 'active', cancel_at_period_end: false, ...subscription }, ...meta });
+
+        assert.strictEqual(subscriptionOf(listing({})), null, 'a bought licence has no subscription');
+        assert.deepEqual([subscriptionOf(held({})).state, subscriptionOf(held({})).canCancel, subscriptionOf(held({})).canResume], ['active', true, false]);
+        assert.strictEqual(subscriptionOf(held({ status: 'trialing' })).state, 'trialing');
+        assert.strictEqual(subscriptionOf(held({ status: 'past_due' })).state, 'past_due');
+        const ending = subscriptionOf(held({ cancel_at_period_end: true }));
+        assert.deepEqual([ending.state, ending.canCancel, ending.canResume], ['ending', false, true]);
+        const ended = subscriptionOf(held({ status: 'canceled', ended_at: '2026-12-01T00:00:00Z' }));
+        assert.deepEqual([ended.state, ended.canCancel, ended.canResume], ['ended', false, false]);
+        assert.strictEqual(subscriptionOf(held({}, { licence_state: 'expired' })).state, 'ended', 'an expired licence means it ended');
     });
 });

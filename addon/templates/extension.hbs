@@ -79,6 +79,9 @@
                                 </div>
                             {{/if}}
                         </div>
+                        {{#unless this.removal}}
+                            <Registry::PlanPicker @extension={{this.extension}} />
+                        {{/unless}}
                         {{#if this.locationPath}}
                             <p class="rb-extension-location" data-test-extension-location><FaIcon @icon="location-arrow" @size="xs" />
                                 {{t "registry-bridge.store.page.find-it" path=this.locationPath}}</p>

@@ -45,6 +45,23 @@
         </div>
     </div>
 
+    {{#if (or this.subscriptionAction this.subscriptionNote)}}
+        <div class="rb-lib-sub-actions" data-test-subscription-actions>
+            {{#if this.subscriptionNote}}
+                <span class="rb-lib-sub-note {{if this.subscriptionNote.warn 'is-warn'}}" data-test-subscription-note>{{this.subscriptionNote.text}}</span>
+            {{/if}}
+            {{#if (eq this.subscriptionAction "cancel")}}
+                <button type="button" class="rb-link rb-link-danger" disabled={{this.isChanging}} {{on "click" this.cancelSubscription}} data-test-subscription-cancel>{{t
+                        "registry-bridge.store.library.subscription-cancel"
+                    }}</button>
+            {{else if (eq this.subscriptionAction "resume")}}
+                <button type="button" class="rb-link" disabled={{this.isChanging}} {{on "click" this.resumeSubscription}} data-test-subscription-resume>{{t
+                        "registry-bridge.store.library.subscription-resume"
+                    }}</button>
+            {{/if}}
+        </div>
+    {{/if}}
+
     {{#if this.removal}}
         <span class="rb-lib-bar" style={{this.barStyle}} aria-hidden="true"></span>
     {{/if}}
