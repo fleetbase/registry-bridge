@@ -22,6 +22,7 @@ use Illuminate\Support\Arr;
  *
  * - `is_installed` and `update_available` from `GET /v1/instances/me/updates` (plus local install records),
  * - `is_purchased` from the organization's paid licences in `GET /v1/instances/me`,
+ * - `is_licensed` from any licence there that lets it install a paid listing (bought, or an access grant),
  * - `current_bundle_version` from the listing's latest release.
  *
  * Everything here except `query()` and the client-backed helpers is pure, so it can be tested with recorded
@@ -29,6 +30,9 @@ use Illuminate\Support\Arr;
  */
 class ServiceCatalog
 {
+    /** Subscription statuses that mean it has ended. */
+    public const SUBSCRIPTION_ENDED = ['canceled', 'incomplete_expired', 'unpaid'];
+
     public const SOURCE = 'registry-service';
 
     /** Why a paid extension cannot be bought from an instance that registered itself and whose owner has not confirmed yet. */
@@ -646,7 +650,7 @@ class ServiceCatalog
      * @param array<int, string>   $localPackages
      * @param bool                 $checkout      whether paid listings can be bought through the service checkout
      *
-     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
+     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, access: array<string, list<string>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
      */
     public static function buildState(array $me = [], array $updates = [], array $localPackages = [], bool $registered = false, string $kind = RegistryConfig::KIND_SELF_HOSTED, bool $checkout = false): array
     {
@@ -659,10 +663,16 @@ class ServiceCatalog
         }
 
         $licences = [];
+        $access   = [];
         foreach ((array) ($me['licences'] ?? []) as $licence) {
             $id = is_array($licence) ? static::str(Arr::get($licence, 'extension.id')) : '';
             if ($id === '' || !is_array($licence)) {
                 continue;
+            }
+
+            // The kinds of the active licences, which decide whether a paid listing may be installed (see hasAccess())
+            if (static::isActiveLicence($licence)) {
+                $access[$id][] = static::str($licence['kind'] ?? '');
             }
 
             // Prefer an active paid licence, then a revoked paid one (kept for its state and receipt), then any other
@@ -678,6 +688,7 @@ class ServiceCatalog
             'receipts'       => [],
             'installed'      => $installed,
             'licences'       => $licences,
+            'access'         => $access,
             'local_packages' => array_values(array_filter($localPackages, fn ($name) => is_string($name) && $name !== '')),
             'local_ids'      => [],
             'error'          => null,
@@ -734,6 +745,11 @@ class ServiceCatalog
             || count(array_intersect($names, $local)) > 0;
         $isInstalled = $update !== null || $isLocal;
         $isPurchased = $licence !== null && static::isPaidLicence($licence);
+        // The subscription behind the licence, if it was subscribed to: status, plan, renewal or end date
+        $subscription = $licence !== null ? (static::arr($licence['subscription'] ?? null) ?: null) : null;
+        $plans        = static::plans($price);
+        // A grant (or, on a public listing, any active licence) lets the organization install a paid listing it never bought
+        $isLicensed  = $isPurchased || static::hasAccess((array) (static::arr($state['access'] ?? null)[$id] ?? []), static::str(Arr::get($listing, 'visibility')) === 'private');
 
         $installedVersion = $update ? static::str(Arr::get($update, 'installed.version')) : '';
         $updateVersion    = $update ? static::str(Arr::get($update, 'latest.version')) : '';
@@ -750,7 +766,7 @@ class ServiceCatalog
         }
 
         $checkout      = (bool) ($state['checkout'] ?? false);
-        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
+        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
         if (($state['preinstalled'] ?? false) === true) {
             // A preinstalled image never downloads or builds anything, so a console rebuild is not the question:
             // the extension can be switched on if the image carries it, and not at all if it does not. That comes
@@ -763,7 +779,7 @@ class ServiceCatalog
         } elseif ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
             && static::installMode($packages['npm'], $nextDist, $console) === 'build') {
             // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
-            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own."];
+            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Where the console's source is on the API's server, REGISTRY_INSTALLER_CONSOLE_BUILD=true allows it."];
         }
         $blockedReason = $blocked['reason'] ?? null;
 
@@ -795,7 +811,12 @@ class ServiceCatalog
             'sale_price'               => isset($price['sale_amount']) ? static::int($price['sale_amount']) : null,
             'on_sale'                  => (bool) ($price['on_sale'] ?? false),
             'currency'                 => static::str($price['currency'] ?? '') ?: 'USD',
-            'core_extension'           => false,
+            // `one_time` or `subscription` (`free` when free); a subscription's `price` is its first plan, billed every `price_interval`
+            'price_model'              => $isPaid ? ($plans !== [] ? 'subscription' : 'one_time') : 'free',
+            'price_interval'           => $plans[0]['interval'] ?? null,
+            // Each plan (`interval`, `amount`), monthly first, and the free trial before the first charge
+            'plans'                    => $plans,
+            'trial_days'               => $plans !== [] ? static::int($price['trial_days'] ?? 0) : 0,
             'installs_count'           => static::int(Arr::get($listing, 'installs_count', 0)),
             'category_name'            => $category['name'] ?? null,
             'publisher_name'           => Arr::get($listing, 'publisher.name'),
@@ -806,6 +827,9 @@ class ServiceCatalog
             'versions'                 => array_values((array) Arr::get($listing, 'versions', [])),
             'is_installed'             => $isInstalled,
             'is_purchased'             => $isPurchased,
+            'is_licensed'              => $isLicensed,
+            // Subscribed and not ended: a trial, a paid period, or a period that ends without renewing
+            'is_subscribed'            => $isPurchased && $subscription !== null && !in_array(static::str($subscription['status'] ?? ''), static::SUBSCRIPTION_ENDED, true),
             'is_author'                => false,
             'is_installable'           => $blockedReason === null,
             'installed_version'        => $installedVersion ?: null,
@@ -831,6 +855,7 @@ class ServiceCatalog
                 'latest_release'         => $release ?: null,
                 'licence'                => $licence,
                 'licence_state'          => static::licenceState($licence),
+                'subscription'           => $subscription,
                 'install_blocked_reason' => $blockedReason,
                 'install_blocked_code'   => $blocked['code'] ?? null,
                 // The plain verdict the console shows first (ready / needs_update / unavailable), the technical ranges behind it.
@@ -1078,9 +1103,9 @@ class ServiceCatalog
      *
      * @param array<int, string> $packageNames
      */
-    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false): ?string
+    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false): ?string
     {
-        return static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $packageNames, $version, $checkout)['reason'] ?? null;
+        return static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $packageNames, $version, $checkout)['reason'] ?? null;
     }
 
     /**
@@ -1094,7 +1119,7 @@ class ServiceCatalog
      *
      * @return array{code: string, reason: string}|null
      */
-    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
+    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
     {
         if (!$registered) {
             return ['code' => 'not_registered', 'reason' => 'Register this instance with the registry service to install extensions.'];
@@ -1103,14 +1128,14 @@ class ServiceCatalog
         if ($hosting !== 'both' && $hosting !== $kind) {
             return ['code' => 'hosting', 'reason' => $hosting === RegistryConfig::KIND_CLOUD
                 ? 'This extension is only available on Fleetbase Cloud.'
-                : 'This extension is only available on self-hosted instances.'];
+                : 'This extension is only available on self-hosted Fleetbase.'];
         }
 
-        if ($isPaid && !$isPurchased && !$linked) {
+        if ($isPaid && !$isLicensed && !$linked) {
             return ['code' => 'licence_required', 'reason' => static::OWNER_UNCONFIRMED_REASON];
         }
 
-        if ($isPaid && !$isPurchased) {
+        if ($isPaid && !$isLicensed) {
             return ['code' => 'licence_required', 'reason' => $checkout
                 ? 'Purchase a licence for your organization to install this extension.'
                 : 'Your organization does not hold a licence for this extension. Purchasing through the registry service is not available yet.'];
@@ -1128,7 +1153,76 @@ class ServiceCatalog
      */
     public static function isPaidLicence(array $licence): bool
     {
-        return static::isPaidKind($licence) && ($licence['status'] ?? null) === 'active';
+        return static::isPaidKind($licence) && static::isActiveLicence($licence);
+    }
+
+    /**
+     * Whether a licence entitles installs now: active, and not past `expires_at`. A subscription's licence expires
+     * when the subscription ends (after a short grace period) and stays `active` in the registry's records.
+     *
+     * @param array<string, mixed> $licence
+     */
+    public static function isActiveLicence(array $licence): bool
+    {
+        if (($licence['status'] ?? null) !== 'active') {
+            return false;
+        }
+
+        $expires = static::str($licence['expires_at'] ?? '');
+        if ($expires === '') {
+            return true;
+        }
+
+        $time = strtotime($expires);
+
+        return $time === false || $time > time();
+    }
+
+    /**
+     * A subscription price's plans, `[{interval, amount}]` with the monthly plan first; empty for any other price.
+     *
+     * @param array<string, mixed> $price the listing's `price`
+     *
+     * @return array<int, array{interval: string, amount: int}>
+     */
+    public static function plans(array $price): array
+    {
+        if (($price['model'] ?? null) !== 'subscription') {
+            return [];
+        }
+
+        $plans = [];
+        foreach ((array) ($price['plans'] ?? []) as $plan) {
+            $interval = is_array($plan) ? static::str($plan['interval'] ?? '') : '';
+            if (in_array($interval, ['month', 'year'], true) && is_numeric($plan['amount'] ?? null)) {
+                $plans[] = ['interval' => $interval, 'amount' => (int) $plan['amount']];
+            }
+        }
+
+        // A registry that sends only the first plan
+        if ($plans === [] && is_numeric($price['amount'] ?? null)) {
+            $plans[] = ['interval' => static::str($price['interval'] ?? '') === 'year' ? 'year' : 'month', 'amount' => (int) $price['amount']];
+        }
+
+        return $plans;
+    }
+
+    /**
+     * Whether active licences of these kinds let the organization install a paid listing, as the Registry Service
+     * decides it: a paid licence or an access grant always, and on a public listing any active licence (a free one
+     * taken while the listing was free keeps working). The service has the last word: a grant limited to other
+     * instances still lets the service refuse the install.
+     *
+     * @param array<mixed> $kinds the `kind` of each active licence
+     */
+    public static function hasAccess(array $kinds, bool $private = false): bool
+    {
+        $kinds = array_values(array_filter($kinds, fn ($kind) => is_string($kind) && $kind !== ''));
+        if ($kinds === []) {
+            return false;
+        }
+
+        return !$private || array_intersect($kinds, ['paid', 'grant']) !== [];
     }
 
     /**
@@ -1143,7 +1237,8 @@ class ServiceCatalog
 
     /**
      * What the console shows for a licence: `active`, `refunded` (revoked by a refund), `revoked` (dispute,
-     * staff or a reason this bridge does not know), or the service's status as is; null without a licence.
+     * staff or a reason this bridge does not know), `expired` (an ended subscription's), or the service's status as
+     * is; null without a licence.
      *
      * @param array<string, mixed>|null $licence
      */
@@ -1156,6 +1251,11 @@ class ServiceCatalog
 
         if ($status === 'revoked') {
             return static::str($licence['revoked_reason'] ?? '') === 'refunded' ? 'refunded' : 'revoked';
+        }
+
+        // An ended subscription's licence: still `active` in the registry, past its end
+        if ($status === 'active' && !static::isActiveLicence($licence)) {
+            return 'expired';
         }
 
         return $status;

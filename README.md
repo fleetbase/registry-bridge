@@ -40,7 +40,7 @@ Registry Bridge ships as two packages:
 | `@fleetbase/registry-bridge-engine` | Ember Engine that provides the Extensions screens in the console. |
 | `fleetbase/registry-bridge` | Laravel package with the bridge API, the extension installer and the `registry:*` artisan commands. |
 
-It is included with Fleetbase Cloud and with self-hosted Fleetbase. Version 0.3 of the bridge, which this README describes, ships with Fleetbase v0.9.0 and later. Publishing, review and payouts are not part of the bridge: they live on the Registry Service's website, which the console links to as the publisher portal.
+It is included with Fleetbase Cloud and with self-hosted Fleetbase. This README describes version 0.5 of the bridge, which Fleetbase v0.9.5 ships; the Extensions module in this form first shipped with Fleetbase v0.9.0 (bridge 0.3). Publishing, review and payouts are not part of the bridge: they live on the Registry Service's website, which the console links to as the publisher portal.
 
 ## Features
 
@@ -145,11 +145,16 @@ A self-hosted instance asks the Registry Service for its token without a code (`
 | --- | --- |
 | Install | Onboarding creates the first admin; the instance registers after that response. |
 | Upgrade, and every boot | `registry:init`, which the deploy script already runs. |
-| Every 30 minutes | `registry:auto-register` from the scheduler, beside `registry:auto-update`. |
+| Every 30 minutes | `registry:auto-register --scheduled` from the scheduler, beside `registry:auto-update`. |
 | An admin opens Extensions | After the page's response, when there is still something to do. |
-| An admin asks | **Register now** in Registry Config, or `php artisan registry:auto-register --force`. |
+| An install or update | `registry:install` or the console's Install, when the instance is not registered yet. |
+| An admin asks | **Register now** in Registry Config, or `php artisan registry:auto-register` (`--force` also skips the wait after a failure). |
 
-Once registered it sends nothing more, apart from checking its token on a deploy and every six hours. None of these can fail a boot, a deploy, onboarding or a page: a failure is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. A refusal by the service (it has self-registration turned off, or revoked the instance) is tried again after a day. Registry Config shows what stopped the last attempt.
+**Developer machines and CI runs register only when asked.** When `APP_URL` is not a public address (`localhost`, a loopback address such as `127.0.0.1`, a name without a dot, or a name under `.test`, `.local`, `.localhost`, `.internal`, `.lan`, `example.com`, …; a private network address such as `192.168.1.20` counts as public) or `APP_ENV` is `testing`, onboarding, deploys and the scheduler do not register the instance. A CI run that starts a fresh stack would otherwise add a new instance to the registry every time. It registers when an admin opens Extensions, before an install, or with `php artisan registry:auto-register`, which is all local development needs, and with `REGISTRY_AUTO_REGISTER_OWNER=admin` the first admin's address goes only when an admin presses **Send confirmation link**. CI workflows should still set `REGISTRY_AUTO_REGISTER=false`.
+
+Once registered it sends nothing more, apart from checking its token on a deploy and every six hours, and telling the service its versions after an upgrade.
+
+**Versions after an upgrade.** The service answers updates and compatibility for the console and API versions it has for the instance. On boot and with each scheduled check (`registry:auto-register`, and `registry:cloud-register` on Fleetbase Cloud), a registered instance compares the versions it runs with the ones the service last returned and, when they differ, sends them (`PATCH /v1/instances/me`). The token stays the same. A registry older than v2.3.0 does not take them; the bridge then asks again after a day and the service keeps the versions from the registration. None of these can fail a boot, a deploy, onboarding or a page: a failure is recorded and tried again later, after 5 minutes, then 15, 60, 180 and 360. A refusal by the service (it has self-registration turned off, or revoked the instance) is tried again after a day. Registry Config shows what stopped the last attempt.
 
 **What leaves the instance.** A registration sends the app name (`APP_NAME`), the app URL (`APP_URL`), the API and console versions, and a random key the instance generates and keeps in its settings. With its URL, the key lets the service find the same instance again if the token is lost. Nothing about users is in it.
 
@@ -167,7 +172,7 @@ They are sent by themselves once. After that only **Send confirmation link** sen
 
 **Until the owner confirms**, free extensions install and update, and a paid extension says that buying needs a confirmed registry account. The console notices the confirmation the next time it reads the catalog; nothing has to be registered again.
 
-**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry.
+**Saying so at onboarding.** `GET ~registry/v1/registration-notice` answers `{registers, on_demand, sends_owner, service_url}` before anyone is signed in, so the onboarding form can state that creating the first admin sends their name and email address to the registry. `on_demand` is true for a developer machine or CI run, which onboarding does not register.
 
 **Turning it off.** `REGISTRY_AUTO_REGISTER=false` sends nothing and leaves registering to a code. Unregistering in Registry Config also stops it, until an admin registers the instance again. It never runs on Fleetbase Cloud, which registers through its platform secret.
 
@@ -201,6 +206,7 @@ Settings live in [`server/config/registry-bridge.php`](server/config/registry-br
 | `REGISTRY_SERVICE_CHECKOUT` | `auto` | `auto` turns purchases on for a registered instance unless the service has no checkout. Or `true`, `false`. |
 | `REGISTRY_SETTINGS_CACHE_TTL` | `30` | Seconds the stored registry settings stay cached between requests. `0` reads the table on every request. |
 | `REGISTRY_MAINTENANCE` | `false` | Refuses checkout, install, update and uninstall, and shows a banner. `registry:maintenance on` does the same at runtime. |
+| `REGISTRY_MAINTENANCE_MESSAGE` | a message about the move to the new registry | The message the refusals and the banner show while the freeze is on. |
 
 Stored settings are read per request through a short cache that is cleared whenever one of them changes. A registration made in another process therefore reaches every web and queue worker without `octane:reload` or `queue:restart`.
 
@@ -213,10 +219,21 @@ Stored settings are read per request through a short cache that is cleared whene
 | `REGISTRY_INSTALLER_CONNECTION` | the default connection | The queue connection. |
 | `REGISTRY_INSTALLER_CACHE_STORE` | the default store | Holds job records, the queue order and the instance lock. It must be shared by the web and queue processes and support locks (Redis, database, file). |
 | `REGISTRY_INSTALLER_RELOAD_OCTANE` | `false` | Run `octane:reload` after each job, so Octane's workers load the change. For a worker in the same container as Octane. |
-| `REGISTRY_INSTALLER_CONSOLE_BUILD` | automatic | Whether the installer may rebuild the console for an extension without a prebuilt engine. Unset: only when the console is on the same host. |
+| `REGISTRY_INSTALLER_CONSOLE_BUILD` | automatic | Whether the installer may rebuild the console for an extension without ready-built console files (or with files this console refuses). Unset: yes when the console's source checkout is on the API's host (a `package.json` at `REGISTRY_INSTALLER_CONSOLE_PATH`, by default `CONSOLE_PATH`), as on a source install, or when `REGISTRY_RUNTIME_ENGINES_BASE_URL` is set; no in the Docker image. When it is off, such an install is refused before anything changes, from the console, `registry:install` and the API alike. |
 | `REGISTRY_INSTALLER_TIMEOUT` | `7200` | Seconds a job may run. |
 | `REGISTRY_INSTALLER_REQUIRE_CHECKSUMS` | `false` | Refuse a release that has no checksums. |
 | `REGISTRY_PREINSTALLED_EXTENSIONS` | `false` | For images that ship every extension already installed (Fleetbase Cloud). An install only changes the install record: nothing is queued and no code is downloaded. An extension the image does not carry is listed as not available. See [Images that ship their extensions](#images-that-ship-their-extensions). |
+| `REGISTRY_INSTALLER_API_PATH` | the API's base path | The API checkout the installer runs Composer and artisan in. |
+| `REGISTRY_INSTALLER_CONSOLE_PATH` | `CONSOLE_PATH` (`/fleetbase/console`) | The console the installer adds engines to and rebuilds, and where it looks for `dist/host-modules.json` and `dist/extensions.json`. |
+| `REGISTRY_INSTALLER_WORK_PATH` | `storage/app/registry-installer` | Scratch space for each job: downloads, unpacked releases and the snapshot a failed job is rolled back from. |
+| `REGISTRY_INSTALLER_BUILD_ENV` | `APP_ENV` | The `--environment` of the console build (`pnpm build`). |
+| `REGISTRY_INSTALLER_BATCH_ARTISAN` | `true` | Run package discovery, the cache commands and the Octane reload in one artisan process (`registry:installer-refresh`) instead of one per command. |
+| `REGISTRY_INSTALLER_LOCK_SECONDS` | `10800` | How long the instance-wide installer lock lasts, so a crashed worker cannot hold it for ever. Keep it above `REGISTRY_INSTALLER_TIMEOUT`. |
+| `REGISTRY_INSTALLER_STALE_AFTER` | `1800` | Seconds without a heartbeat after which a running job is taken to belong to a worker that died: the next delivery rolls its snapshot back instead of leaving it alone. |
+| `REGISTRY_COMPOSER_BINARY` | `composer` | The Composer the installer runs. |
+| `REGISTRY_PNPM_BINARY` | `pnpm` | The pnpm the installer runs for console engines and builds. |
+| `REGISTRY_PHP_BINARY` | `php` | The PHP the installer runs artisan with. |
+| `REGISTRY_NODE_BINARY` | `node` | The Node.js that runs ember-core's engine compatibility script. |
 
 Composer and pnpm get the instance's credentials through the process environment only. No `auth.json` or `.npmrc` holding a token is written.
 
@@ -231,6 +248,9 @@ A release can carry its console engine prebuilt. The installer checks it against
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
 | `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. The API also reads `extensions.json` from the same folder or URL base: see below. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
+| `REGISTRY_ENGINE_COMPAT_DRIVER` | `auto` | How that check runs: `node` (ember-core's `check-engine-compat` script), `php` (the bridge's port of it), or `auto`: the script when Node.js and the script exist, else the port. |
+| `REGISTRY_ENGINE_COMPAT_SCRIPT` | `<console>/node_modules/@fleetbase/ember-core/bin/check-engine-compat.js` | The script the `node` driver runs. |
+| `REGISTRY_RUNTIME_ENGINES_MANIFEST` | `<engines path>/runtime-engines.json` | The manifest of installed runtime engines that the console reads at boot from `~registry/v1/engines/runtime`. |
 | `REGISTRY_RUNTIME_ENGINES_CONFIG` | none | Settings this instance gives its runtime engines: a JSON object keyed by engine package. See [Settings for a runtime engine](#settings-for-a-runtime-engine). |
 
 A listing can need other extensions (`compat.extensions`, such as Fleet-Ops 0.6 or later). To check that, the API has to know which engines the console loads and in which versions. `host-modules.json` does not say: its `versions` are the console's shared modules (`@fleetbase/ember-ui`, `@fleetbase/ember-core`, `ember-source` and the like). The list is in `extensions.json`, which every console build writes next to it (`[{name, version, route}]`), so the API reads `extensions.json` from where `host-modules.json` is: the same folder, or the same URL base (`http://console:4200/extensions.json` in the stock Docker setup), fetched and kept for 5 minutes like `host-modules.json`. With the console's files on the same host, its `package.json` also names the engines, without versions. When the API can read neither, it does not know the console's engines and holds no `compat.extensions` requirement against the instance; it never treats an engine it could not look up as missing.
@@ -276,7 +296,7 @@ REGISTRY_RUNTIME_ENGINES_CONFIG='{"@acme/widgets-engine": {"analytics": {"key": 
 | `REGISTRY_AUTO_UPDATE` | `true` | Schedule `registry:auto-update`. |
 | `REGISTRY_AUTO_UPDATE_SCHEDULE` | `17 * * * *` | The cron expression it runs on. |
 
-Each install has a policy, set on the Installed screen:
+Each install has a policy. It is set on the Updates screen, on the row of an extension with an update waiting, or through the API with `POST ~registry/v1/registry-extensions/{id}/auto-update` and `{"policy": "none" | "patch" | "minor"}`:
 
 | Policy | Updates to |
 | --- | --- |
@@ -299,11 +319,11 @@ An automatic update goes through the same installer job as the Update button. A 
 | Command | What it does |
 | --- | --- |
 | `registry:register` | Register this instance with a registration code. |
-| `registry:auto-register` | Register this self-hosted instance without a code; does nothing once it is registered. `--force` tries now, `--owner` also has the confirmation link emailed to the first admin, `--json`. |
+| `registry:auto-register` | Register this self-hosted instance without a code, also on a placeholder host; does nothing once it is registered, apart from reporting new versions. `--force` tries now, `--owner` also has the confirmation link emailed to the first admin, `--scheduled` is the scheduler's run (leaves a placeholder host alone), `--json`. |
 | `registry:install <extension>` | Queue an install. Takes a public id, slug or package name, with `--release=` or `name@version`. |
 | `registry:update <extension>` | Queue an update to the current release, or to `--release=`. |
 | `registry:uninstall <extension>` | Queue a removal. |
-| `registry:job <id>` | Show an installer job's status. |
+| `registry:job <id>` | Show an installer job's status; `--json` prints the job record. Exits 0 when the job completed, 1 when it failed (or there is no such job), 2 while it is still queued or running. |
 | `registry:auto-update` | Queue the updates each install's policy allows. `--dry-run` shows them without queueing. |
 | `registry:compat` | Check installed extensions against a target Fleetbase version. Exits 0 when nothing is blocked, 1 when something is, 2 when the check couldn't run. |
 | `registry:maintenance on\|off\|status` | Turn the freeze on installs and purchases on or off. |
@@ -399,7 +419,6 @@ pnpm test:ember
 ## Documentation
 
 - [Extension development](https://www.fleetbase.io/docs/extension-development)
-- [Extending Fleetbase](https://www.fleetbase.io/docs/extending-fleetbase)
 - [Fleetbase CLI](https://www.fleetbase.io/docs/cli)
 - [Registry Service](https://github.com/fleetbase/registry), for the catalog, publishing and the instance API
 - [Fleetbase docs](https://www.fleetbase.io/docs)

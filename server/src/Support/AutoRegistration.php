@@ -26,9 +26,17 @@ use Illuminate\Support\Facades\Log;
  * Where it runs:
  *   onboarding  the first admin was just created (`Fleetbase\Events\AccountCreated`), after the response
  *   deploy      `registry:init`, which the deploy script runs on every boot
- *   schedule    `registry:auto-register`, every 30 minutes
+ *   schedule    `registry:auto-register --scheduled`, every 30 minutes
  *   admin       an admin opened Extensions, after the response
+ *   install     an install or update was asked for (console or `registry:install`) while unregistered
+ *   command     someone ran `registry:auto-register`
  *   manual      an admin pressed the button, or ran `registry:auto-register --force`
+ *
+ * An instance whose address is not a public host (`localhost`, a loopback address, a `.test`, `.local` or other
+ * placeholder name, no `APP_URL` at all) or that runs with `APP_ENV=testing` is a developer's machine or a CI run:
+ * onboarding, deploy and schedule never register it, so a CI run that starts a fresh stack does not add an instance
+ * to the registry every time. It registers on demand (`admin`, `install`, `command`, `manual`), which is all local
+ * development needs, and its first admin's address goes only when an admin presses "Send confirmation link".
  *
  * It never throws from `attempt()`, so a failure breaks none of them. A service that cannot be reached is tried
  * again with a growing wait (5 minutes up to 6 hours); a refusal (the service has it turned off, the instance was
@@ -58,6 +66,13 @@ class AutoRegistration
 
     public const TRIGGER_MANUAL = 'manual';
 
+    public const TRIGGER_INSTALL = 'install';
+
+    public const TRIGGER_COMMAND = 'command';
+
+    /** Triggers that are someone asking: they register an instance that only registers on demand (see `onDemandReason()`). */
+    public const ON_DEMAND_TRIGGERS = [self::TRIGGER_ADMIN, self::TRIGGER_INSTALL, self::TRIGGER_COMMAND, self::TRIGGER_MANUAL];
+
     public const STATUS_DISABLED = 'disabled';
 
     public const STATUS_PAUSED = 'paused';
@@ -78,6 +93,9 @@ class AutoRegistration
 
     public const STATUS_FAILED = 'failed';
 
+    /** Not registered by this trigger: the instance registers only on demand (a placeholder host, `APP_ENV=testing`). */
+    public const STATUS_ON_DEMAND = 'on_demand';
+
     /** Minutes to wait after the first, second, … failed attempt; the last one repeats. */
     public const BACKOFF_MINUTES = [5, 15, 60, 180, 360];
 
@@ -91,6 +109,9 @@ class AutoRegistration
     public const PLACEHOLDER_DOMAINS = ['localhost', 'example.com', 'example.org', 'example.net'];
 
     public const PLACEHOLDER_SUFFIXES = ['.local', '.localhost', '.test', '.example', '.invalid', '.internal', '.lan'];
+
+    /** Environments that are never someone's install (`APP_ENV`). */
+    public const ON_DEMAND_ENVIRONMENTS = ['testing'];
 
     /** @var (\Closure(): array<int, array<string, mixed>>)|null */
     protected static ?\Closure $adminResolver = null;
@@ -140,6 +161,10 @@ class AutoRegistration
             return static::settleOwner($config, $trigger, static::result(static::STATUS_CURRENT, 'Already registered with the Registry Service.', $config->instance()));
         }
 
+        if (!$manual && !in_array($trigger, static::ON_DEMAND_TRIGGERS, true) && ($reason = static::onDemandReason()) !== null) {
+            return static::result(static::STATUS_ON_DEMAND, sprintf('Not registered with the Registry Service by %s: %s. It registers when an admin opens Extensions, before an install, or with php artisan registry:auto-register.', $trigger, $reason));
+        }
+
         if (!$manual && static::waiting($state['retry_after'] ?? null)) {
             return static::result(static::STATUS_WAITING, 'The last attempt failed; the next one is after ' . $state['retry_after'] . '.' . (is_string($state['last_error'] ?? null) ? ' ' . $state['last_error'] : ''));
         }
@@ -165,7 +190,7 @@ class AutoRegistration
             return true;
         }
 
-        $check = $manual || $trigger === static::TRIGGER_DEPLOY
+        $check = $manual || in_array($trigger, [static::TRIGGER_DEPLOY, static::TRIGGER_COMMAND], true)
             || ($trigger === static::TRIGGER_SCHEDULE && !static::waiting(static::after($state['checked_at'] ?? null, static::CHECK_MINUTES)));
         if (!$check || !is_string($state['registered_at'] ?? null)) {
             return false;
@@ -200,7 +225,7 @@ class AutoRegistration
             return static::settleOwner($config, $trigger, static::result(static::STATUS_CURRENT, 'Already registered with the Registry Service.', $config->instance()));
         }
 
-        $owner      = static::ownerAllowed($trigger, $config->autoRegisterOwner()) && !static::ownerAsked($state) ? static::firstAdmin() : null;
+        $owner      = static::ownerAllowed($trigger, $config->autoRegisterOwner(), static::onDemandReason() !== null) && !static::ownerAsked($state) ? static::firstAdmin() : null;
         $client     = new RegistryClient($serviceUrl, null, $config);
         $key        = static::key($config);
 
@@ -264,7 +289,7 @@ class AutoRegistration
         }
 
         $state = $config->autoRegistration();
-        if (!static::ownerAllowed($trigger, $config->autoRegisterOwner()) || static::ownerAsked($state) || static::waiting($state['owner']['retry_after'] ?? null)) {
+        if (!static::ownerAllowed($trigger, $config->autoRegisterOwner(), static::onDemandReason() !== null) || static::ownerAsked($state) || static::waiting($state['owner']['retry_after'] ?? null)) {
             return $result;
         }
 
@@ -372,12 +397,13 @@ class AutoRegistration
             return false;
         }
 
+        $onDemand = static::onDemandReason() !== null;
         if (!$config->isRegistered()) {
-            return !static::waiting($state['retry_after'] ?? null);
+            return !static::waiting($state['retry_after'] ?? null) && (!$onDemand || in_array($trigger, static::ON_DEMAND_TRIGGERS, true));
         }
 
         return !$config->isLinked()
-            && static::ownerAllowed($trigger, $config->autoRegisterOwner())
+            && static::ownerAllowed($trigger, $config->autoRegisterOwner(), $onDemand)
             && !static::ownerAsked($state)
             && !static::waiting($state['owner']['retry_after'] ?? null);
     }
@@ -386,18 +412,22 @@ class AutoRegistration
      * What the onboarding form can say before the first admin exists: whether this instance registers itself, and
      * whether creating the first admin sends their name and email to the registry (for the owner confirmation link).
      *
-     * @return array{registers: bool, sends_owner: bool, service_url: string|null}
+     * `on_demand`: it registers only when an admin opens Extensions or installs (a placeholder host, `APP_ENV=testing`).
+     *
+     * @return array{registers: bool, sends_owner: bool, on_demand: bool, service_url: string|null}
      */
     public static function notice(?RegistryConfig $config = null): array
     {
         $config ??= RegistryConfig::current();
         $state     = $config->autoRegistration();
         $registers = $config->autoRegister() && ($state['paused'] ?? false) !== true;
+        $onDemand  = $registers && static::onDemandReason() !== null;
 
         return [
             'registers'   => $registers,
+            'on_demand'   => $onDemand,
             'sends_owner' => $registers
-                && static::ownerAllowed(static::TRIGGER_ONBOARDING, $config->autoRegisterOwner())
+                && static::ownerAllowed(static::TRIGGER_ONBOARDING, $config->autoRegisterOwner(), $onDemand)
                 && !static::ownerAsked($state)
                 && (!$config->isRegistered() || !$config->isLinked()),
             'service_url' => $registers ? $config->serviceUrl() : null,
@@ -438,15 +468,105 @@ class AutoRegistration
     }
 
     /**
-     * Whether the trigger may send the first admin's name and email under the configured mode.
+     * Whether the trigger may send the first admin's name and email under the configured mode. On an instance that
+     * registers only on demand (`$onDemand`) the default mode sends it only when an admin asks (`manual`).
      */
-    public static function ownerAllowed(string $trigger, string $mode): bool
+    public static function ownerAllowed(string $trigger, string $mode, bool $onDemand = false): bool
     {
         return match ($mode) {
             RegistryConfig::OWNER_ALWAYS => true,
             RegistryConfig::OWNER_ASK    => $trigger === static::TRIGGER_MANUAL,
-            default                      => in_array($trigger, [static::TRIGGER_ONBOARDING, static::TRIGGER_ADMIN, static::TRIGGER_MANUAL], true),
+            default                      => in_array($trigger, $onDemand ? [static::TRIGGER_MANUAL] : [static::TRIGGER_ONBOARDING, static::TRIGGER_ADMIN, static::TRIGGER_MANUAL], true),
         };
+    }
+
+    /**
+     * Why this instance registers only on demand, or null when every trigger may register it: `APP_ENV=testing`, or
+     * an `APP_URL` whose host is not public (see `placeholderHost()`).
+     */
+    public static function onDemandReason(): ?string
+    {
+        try {
+            $env = config('app.env');
+            if (is_string($env) && in_array(strtolower(trim($env)), static::ON_DEMAND_ENVIRONMENTS, true)) {
+                return 'APP_ENV is ' . trim($env);
+            }
+
+            $url = config('app.url');
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        if (!static::placeholderHost($url)) {
+            return null;
+        }
+
+        $host = static::hostOf($url);
+
+        return $host === null ? 'APP_URL is not set' : sprintf('its address (%s) is not a public host', $host);
+    }
+
+    /**
+     * Whether a URL or host names no public host: none at all, `localhost`, a loopback or other reserved address, a
+     * name without a dot, or a name under a placeholder domain or suffix (`.test`, `.local`, `.localhost`, …).
+     * A private network address (10.x, 192.168.x) is someone's install and is not a placeholder.
+     */
+    public static function placeholderHost(mixed $url): bool
+    {
+        $host = static::hostOf($url);
+        if ($host === null) {
+            return true;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_RES_RANGE) === false;
+        }
+
+        if (!str_contains($host, '.') || in_array($host, static::PLACEHOLDER_DOMAINS, true)) {
+            return true;
+        }
+
+        foreach ([...static::PLACEHOLDER_SUFFIXES, ...array_map(fn (string $domain) => '.' . $domain, static::PLACEHOLDER_DOMAINS)] as $suffix) {
+            if (str_ends_with($host, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The lower-cased host of a URL or bare host name (IPv6 without brackets), or null.
+     */
+    protected static function hostOf(mixed $url): ?string
+    {
+        if (!is_string($url) || trim($url) === '') {
+            return null;
+        }
+
+        $url  = trim($url);
+        $host = parse_url(str_contains($url, '://') ? $url : 'http://' . $url, PHP_URL_HOST);
+        $host = is_string($host) ? strtolower(rtrim(trim($host, '[]'), '.')) : '';
+
+        return $host !== '' ? $host : null;
+    }
+
+    /**
+     * Before an install or update: an instance that is not registered yet registers now, so the install does not
+     * fail on it. Never throws; the install reports what is still missing.
+     */
+    public static function beforeInstall(): void
+    {
+        try {
+            $config = RegistryConfig::current();
+            if ($config->isRegistered() || !static::due(static::TRIGGER_INSTALL, $config)) {
+                return;
+            }
+
+            static::attempt(static::TRIGGER_INSTALL);
+        } catch (\Throwable $e) {
+            // The install goes on and says the instance is not registered
+        }
     }
 
     /**
@@ -604,7 +724,9 @@ class AutoRegistration
     /**
      * The owner details an admin sees in Registry config: who the link goes to, and where it stands.
      *
-     * @return array{enabled: bool, mode: string, paused: bool, retry_after: string|null, last_error: string|null, refusal: string|null, owner_asked_at: string|null}
+     * `on_demand` says why this instance registers only when someone asks (a placeholder host, `APP_ENV=testing`).
+     *
+     * @return array{enabled: bool, mode: string, paused: bool, on_demand: string|null, retry_after: string|null, last_error: string|null, refusal: string|null, owner_asked_at: string|null}
      */
     public static function describe(?RegistryConfig $config = null): array
     {
@@ -616,6 +738,7 @@ class AutoRegistration
             'enabled'        => $config->autoRegister(),
             'mode'           => $config->autoRegisterOwner(),
             'paused'         => ($state['paused'] ?? false) === true,
+            'on_demand'      => $config->autoRegister() ? static::onDemandReason() : null,
             'retry_after'    => static::waiting($state['retry_after'] ?? null) ? $text($state['retry_after']) : null,
             'last_error'     => $text($state['last_error'] ?? null),
             'refusal'        => $text($state['refusal'] ?? null),

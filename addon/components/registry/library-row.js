@@ -5,7 +5,7 @@ import { action } from '@ember/object';
 import { guidFor } from '@ember/object/internals';
 import { htmlSafe } from '@ember/template';
 import formatDate from '@fleetbase/ember-ui/utils/format-date';
-import { PERMISSIONS } from '../../utils/extension-state';
+import { PERMISSIONS, subscriptionOf } from '../../utils/extension-state';
 import { isVerified, openExtensionPage } from '../../utils/store-model';
 import locateExtension from '../../utils/extension-location';
 
@@ -16,8 +16,12 @@ import locateExtension from '../../utils/extension-location';
  * while the uninstall runs the row dims with a thin bar, and a failure stays
  * on the row with Try again.
  *
+ * In Purchased, a subscription's row says when it renews, when its trial or
+ * its last period ends, and offers Cancel or Resume.
+ *
  * @argument {Object} extension
  * @argument {String} [variant] installed (default) | purchased
+ * @argument {Function} [onChanged] called after a subscription was cancelled or resumed
  */
 export default class RegistryLibraryRowComponent extends Component {
     @service installJobs;
@@ -25,6 +29,7 @@ export default class RegistryLibraryRowComponent extends Component {
     @service hostRouter;
     @service universe;
     @service intl;
+    @service extensionSubscriptions;
     @tracked confirming = false;
 
     popoverId = `${guidFor(this)}-remove`;
@@ -56,9 +61,16 @@ export default class RegistryLibraryRowComponent extends Component {
         return this.extension.meta?.licence ?? null;
     }
 
+    get subscription() {
+        return subscriptionOf(this.extension);
+    }
+
     /** Free, Bought, Renews <date>, Refunded or Revoked: what the organization has, in plain words. */
     get plan() {
         const t = (key, options) => this.intl.t(`registry-bridge.store.library.plan.${key}`, options);
+        if (this.subscription) {
+            return this.subscriptionPlan;
+        }
         if (this.extension.payment_required !== true) {
             return t('free');
         }
@@ -69,6 +81,57 @@ export default class RegistryLibraryRowComponent extends Component {
         const expires = this.licence?.expires_at;
         const date = expires ? new Date(expires) : null;
         return date && !isNaN(date) ? t('renews', { date: formatDate(date, 'dd MMM yyyy') }) : t('bought');
+    }
+
+    /** Monthly or Yearly, then trial ends, renews, ends or ended with the date. */
+    get subscriptionPlan() {
+        const subscription = this.subscription;
+        const t = (key, options) => this.intl.t(`registry-bridge.store.library.plan.${key}`, options);
+        const dateOf = (value) => {
+            const date = value ? new Date(value) : null;
+            return date && !isNaN(date) ? formatDate(date, 'dd MMM yyyy') : null;
+        };
+        const plan = subscription.interval === 'year' ? t('yearly') : t('monthly');
+        const key = { trialing: 'trial-ends', active: 'renews', past_due: 'past-due', ending: 'ends', ended: 'ended' }[subscription.state];
+        const date = dateOf(
+            subscription.state === 'ended' ? subscription.endedAt : subscription.state === 'trialing' ? (subscription.trialEndsAt ?? subscription.periodEnd) : subscription.periodEnd
+        );
+        if (!date && key !== 'ended' && key !== 'past-due') {
+            return plan;
+        }
+        return t(`subscription.${key}`, { plan, date: date ?? '' });
+    }
+
+    /** Cancel or Resume, for users who may buy extensions, in Purchased only. */
+    get subscriptionAction() {
+        const subscription = this.subscription;
+        if (!this.isPurchasedView || !subscription || !this.extensionSubscriptions.canManage) {
+            return null;
+        }
+        if (subscription.canCancel) {
+            return 'cancel';
+        }
+        return subscription.canResume ? 'resume' : null;
+    }
+
+    get subscriptionNote() {
+        const state = this.subscription?.state;
+        if (!this.isPurchasedView || !['past_due', 'ending', 'ended'].includes(state)) {
+            return null;
+        }
+        return { text: this.intl.t(`registry-bridge.store.library.subscription-note.${state}`), warn: state === 'past_due' };
+    }
+
+    get isChanging() {
+        return this.subscription !== null && this.extensionSubscriptions.busy === this.subscription.id;
+    }
+
+    @action cancelSubscription() {
+        return this.extensionSubscriptions.cancel(this.extension, this.args.onChanged);
+    }
+
+    @action resumeSubscription() {
+        return this.extensionSubscriptions.resume(this.extension, this.args.onChanged);
     }
 
     get status() {
@@ -85,7 +148,7 @@ export default class RegistryLibraryRowComponent extends Component {
     }
 
     get canRemove() {
-        return this.extension.is_installed === true && this.extension.core_extension !== true && this.abilities.can(PERMISSIONS.uninstall);
+        return this.extension.is_installed === true && this.abilities.can(PERMISSIONS.uninstall);
     }
 
     get removal() {
@@ -109,7 +172,7 @@ export default class RegistryLibraryRowComponent extends Component {
     get effect() {
         const name = this.extension.name;
         const where = this.extension.is_installed === true ? locateExtension(this.universe, this.extension)?.path?.[0] : null;
-        const key = this.extension.payment_required === true ? 'paid' : where ? 'in-app' : 'default';
+        const key = this.extension.is_subscribed === true ? 'subscription' : this.extension.payment_required === true ? 'paid' : where ? 'in-app' : 'default';
         return this.intl.t(`registry-bridge.store.library.remove.effect.${key}`, { name, app: where ?? '' });
     }
 

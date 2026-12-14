@@ -135,11 +135,12 @@ test('registry:job --json prints the job record with its queue position', functi
     ($this->artisan)(['command' => 'registry:install', 'extension' => 'extension_zero']);
     $second = $this->bus->dispatched[1]->jobId;
 
-    [$code, $output]   = ($this->artisan)(['command' => 'registry:job', 'id' => $first, '--json' => true]);
-    [, $queuedOutput]  = ($this->artisan)(['command' => 'registry:job', 'id' => $second, '--json' => true]);
+    [$code, $output]             = ($this->artisan)(['command' => 'registry:job', 'id' => $first, '--json' => true]);
+    [$queuedCode, $queuedOutput] = ($this->artisan)(['command' => 'registry:job', 'id' => $second, '--json' => true]);
 
     $job = json_decode($output, true);
-    expect($code)->toBe(0);
+    // Still running or queued: exit 2, so a script can tell it apart from a finished job
+    expect([$code, $queuedCode])->toBe([2, 2]);
     expect($job)->toBe($this->store->find($first));
     expect($job)->toMatchArray(['id' => $first, 'action' => 'install', 'status' => 'running', 'stage' => 'composer', 'progress' => 40, 'message' => 'Installing Composer package', 'position' => 0]);
     expect($job['log'])->toBe(['Resolving acme/widgets-api', 'Installing acme/widgets-api (1.0.0)']);
@@ -154,7 +155,8 @@ test('registry:job prints a summary with the stage and log tail', function () {
 
     [$code, $output] = ($this->artisan)(['command' => 'registry:job', 'id' => $id]);
 
-    expect($code)->toBe(0);
+    // A failed job exits 1, like registry:install --sync
+    expect($code)->toBe(1);
     expect($output)->toContain('Job ' . $id . ': install of Widgets')
         ->toContain('Status:   failed')
         ->toContain('Stage:    composer (failed)')
@@ -163,6 +165,20 @@ test('registry:job prints a summary with the stage and log tail', function () {
         ->toContain('line 3')
         ->toContain('line 12')
         ->not->toContain('line 2' . PHP_EOL);
+});
+
+test('registry:job exits 0 once the job completed', function () {
+    ($this->artisan)(['command' => 'registry:install', 'extension' => 'extension_widgets']);
+    $id = $this->bus->dispatched[0]->jobId;
+    $this->store->update($id, ['status' => 'completed', 'stage' => 'record', 'progress' => 100]);
+
+    [$code]     = ($this->artisan)(['command' => 'registry:job', 'id' => $id]);
+    [$jsonCode] = ($this->artisan)(['command' => 'registry:job', 'id' => $id, '--json' => true]);
+
+    expect([$code, $jsonCode])->toBe([0, 0])
+        ->and(InstallerJobStatus::exitCode(['status' => 'failed']))->toBe(1)
+        ->and(InstallerJobStatus::exitCode(['status' => 'queued']))->toBe(2)
+        ->and(InstallerJobStatus::exitCode([]))->toBe(2);
 });
 
 test('registry:job exits non-zero for an unknown job, as JSON when asked', function () {

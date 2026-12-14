@@ -79,6 +79,9 @@
                                 </div>
                             {{/if}}
                         </div>
+                        {{#unless this.removal}}
+                            <Registry::PlanPicker @extension={{this.extension}} />
+                        {{/unless}}
                         {{#if this.locationPath}}
                             <p class="rb-extension-location" data-test-extension-location><FaIcon @icon="location-arrow" @size="xs" />
                                 {{t "registry-bridge.store.page.find-it" path=this.locationPath}}</p>
@@ -153,7 +156,7 @@
                         <p class="rb-prose">{{this.extension.description}}</p>
                     {{/if}}
                     {{#if this.extension.promotional_text}}
-                        <div class="rb-prose extension-details-promo-content">{{html-safe this.extension.promotional_text}}</div>
+                        <div class="rb-prose extension-details-promo-content">{{this.promotionalHtml}}</div>
                     {{/if}}
                     {{#if (or this.highlights.length this.setupSteps.length)}}
                         <div class="rb-cards-2">

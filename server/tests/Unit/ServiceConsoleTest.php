@@ -89,6 +89,7 @@ test('a paid listing offers purchase only when the service checkout is available
     $without             = ServiceCatalog::buildState(RegistryServiceFake::body('instances-me'), [], [], true);
     $with                = ServiceCatalog::buildState(RegistryServiceFake::body('instances-me'), [], [], true, 'self_hosted', true);
     $without['licences'] = $with['licences'] = [];
+    $without['access']   = $with['access']   = [];
 
     $blocked   = ServiceCatalog::transform($listing, $without);
     $available = ServiceCatalog::transform($listing, $with);

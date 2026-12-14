@@ -292,7 +292,8 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
     /**
      * A self-hosted instance registers itself: `registry:auto-register` beside `registry:auto-update`, every 30
      * minutes by default. The command sends nothing once the instance is registered (bar a token check every few
-     * hours for an instance that registered itself) and waits between attempts that fail.
+     * hours for an instance that registered itself, and its versions after an upgrade) and waits between attempts
+     * that fail. `--scheduled` leaves an instance on a placeholder host unregistered.
      */
     public static function scheduleAutoRegistration(Schedule $schedule): void
     {
@@ -300,7 +301,7 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
             return;
         }
 
-        $schedule->command('registry:auto-register')
+        $schedule->command('registry:auto-register --scheduled')
             ->cron((string) config('registry-bridge.registry.auto_register.schedule', '*/30 * * * *'))
             ->name('registry-auto-register')
             ->withoutOverlapping()

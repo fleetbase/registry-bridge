@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: Free
     purchased: Purchased
+    licensed: Licensed
     on-sale: On sale
     installed: Installed
     installed-version: "Installed v{version}"
@@ -120,6 +121,7 @@ registry-bridge:
     install: Install
     unavailable: Not available here
     not-on-cloud: "Not on Cloud yet"
+    subscribed: "Subscribed"
   purchase:
     title: "Purchase {name}"
     your-organization: your registry organization
@@ -147,6 +149,12 @@ registry-bridge:
       badge: Cancelled
       title: Checkout cancelled
       body: You left the Stripe checkout before paying. Nothing was charged and nothing was licensed.
+    subscription:
+      badge: "Subscribed"
+      trial-badge: "Trial started"
+      terms: "{price}, renews {date}. Cancel any time under Purchased."
+      trial-terms: "Free until {date}, then {price}. Cancel before then and you pay nothing."
+      body: "The subscription belongs to {organization}, which this instance is registered to, and is listed under Purchased."
   installed:
     auto-update:
       label: "Auto-update policy"
@@ -159,7 +167,6 @@ registry-bridge:
     status:
       up-to-date: Up to date
       update-available: Update available
-      core: Core service
   purchased:
     status:
       installed: "Installed v{version}"
@@ -171,7 +178,7 @@ registry-bridge:
         url-help: Base URL of the Fleetbase Registry Service. Explore, installs, updates and purchases all go through it.
       registration:
         title: Instance registration
-        help: Instances are registered with a one-time code (valid for 15 minutes) from an owner or admin of your registry organization.
+        help: "A self-hosted Fleetbase registers itself with the registry, without a code. To register it with your registry organization instead, use a one-time code (valid for 15 minutes) from an owner or admin of that organization."
         registered: Registered
         instance: Instance
         organization: Organization
@@ -222,9 +229,12 @@ registry-bridge:
     details: Technical details
     requires: "Needs console {console} and core API {api}"
     current: "This instance runs console {console} and core API {api}"
+    requires-extension: "Needs {name} {range}; this instance has {installed}"
+    requires-extension-missing: "Needs {name} {range}; not installed here"
     verdicts:
       ready: Ready to install
       needs_update: Needs a Fleetbase update first
+      needs_extension_update: "Needs an update of {name} first"
       unavailable: "Not available here"
       not_on_cloud: "Not on Fleetbase Cloud yet"
     reasons:
@@ -233,11 +243,14 @@ registry-bridge:
       console_too_old: This extension needs a newer version of the Fleetbase console. Ask your administrator to update Fleetbase, then install it.
       core_too_new: "This extension hasn't been updated for your version of Fleetbase yet."
       console_too_new: "This extension hasn't been updated for your version of the Fleetbase console yet."
+      missing_extension: "This extension needs {name} ({range}), which isn't installed on this Fleetbase. Install it first."
+      extension_too_new: "This extension works with {name} {range}, and this Fleetbase has {installed}. It hasn't been updated for that version yet."
+      extension_too_old: "This extension needs {name} {range}, and this Fleetbase has {installed}. Ask your administrator to update {name}, then install it."
       hosting-cloud: This extension is only available on Fleetbase Cloud.
       hosting-self-hosted: This extension is only available on self-hosted Fleetbase.
       no_release: "There's no version of this extension to install yet."
       not_registered: Connect this Fleetbase to the extension registry to install extensions.
-      needs_console_build: "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Ask whoever runs your Fleetbase."
+      needs_console_build: "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Ask whoever runs your Fleetbase: where the console's source is on the API's server, REGISTRY_INSTALLER_CONSOLE_BUILD=true allows it."
       not_on_cloud: "This extension hasn't been added to Fleetbase Cloud yet."
       not_shipped: "This extension isn't included in this Fleetbase installation. Ask whoever runs your Fleetbase to add it."
       default-ready: Works with your Fleetbase.
@@ -269,6 +282,10 @@ registry-bridge:
         not_on_cloud: "This extension hasn't been added to Fleetbase Cloud yet."
         registration: Connect this Fleetbase to the extensions registry first.
         unauthorized: "Your role can't install extensions. Ask an admin."
+      subscribe: "Subscribe · {price}"
+      start-trial: "Try free for {days} days · then {price}"
+      per-month: "{price}/mo"
+      per-year: "{price}/yr"
     verdict:
       details: Show details
       installed: "Installed"
@@ -276,6 +293,7 @@ registry-bridge:
       inline:
         ready: Works with your Fleetbase
         needs_update: Needs a Fleetbase update
+        needs_extension_update: "Needs an update of {name}"
         unavailable: "Not available here"
         not_on_cloud: "Not on Fleetbase Cloud yet"
       short:
@@ -393,6 +411,14 @@ registry-bridge:
         renews: Renews {date}
         refunded: Refunded
         revoked: Revoked
+        monthly: "Monthly"
+        yearly: "Yearly"
+        subscription:
+          trial-ends: "{plan} · trial ends {date}"
+          renews: "{plan} · renews {date}"
+          past-due: "{plan} · payment failed"
+          ends: "{plan} · ends {date}"
+          ended: "{plan} · ended {date}"
       status:
         installed: Installed
         not-installed: Not installed
@@ -409,3 +435,31 @@ registry-bridge:
           default: "{name} stops working on your Fleetbase. Your data stays, and you can install it again any time."
           in-app: "{name} leaves {app}. Your orders, drivers and history stay, and you can install it again any time."
           paid: "{name} stops working here, but your purchase stays. Reinstall it from Purchased at no charge."
+          subscription: "{name} stops working here, but the subscription keeps running and renewing. Cancel it under Purchased."
+      subscription-cancel: "Cancel subscription"
+      subscription-resume: "Keep subscription"
+      subscription-note:
+        past_due: "Stripe could not charge the card. Update it in Manage billing before the retries run out, or the subscription ends."
+        ending: "Set to end with this period. Keep it to go on renewing."
+        ended: "This subscription has ended. Subscribe again to install or keep using it."
+    plans:
+      label: "Billing plan"
+      month: "Monthly"
+      year: "Yearly"
+      saving: "Save {percent}%"
+      trial: "{days}-day free trial, no charge until it ends."
+      terms: "Covers up to 5 Fleetbase instances. Cancel any time; it runs to the end of the paid period."
+  subscriptions:
+    cancel:
+      title: "Cancel {name}?"
+      body: "{name} keeps working until {date}, then stops renewing and its licence ends. You can keep it until then."
+      body-undated: "{name} keeps working until the end of the paid period, then stops renewing and its licence ends."
+      accept: "Cancel subscription"
+      keep: "Keep it"
+      done: "{name} will not renew. It works until the end of the period."
+    resume:
+      done: "{name} will go on renewing."
+    failed: "The registry could not change the subscription. Try again."
+    portal-failed: "Could not open billing. Try again."
+    manage-billing: "Manage billing"
+    manage-billing-help: "Change the card, see invoices and download receipts on Stripe."

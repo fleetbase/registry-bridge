@@ -4,7 +4,7 @@ import { action } from '@ember/object';
 import { htmlSafe } from '@ember/template';
 import { guidFor } from '@ember/object/internals';
 import formatCurrency from '@fleetbase/ember-ui/utils/format-currency';
-import { PERMISSIONS } from '../../utils/extension-state';
+import { PERMISSIONS, planOf } from '../../utils/extension-state';
 import { buttonState, openExtensionPage, unavailableKey } from '../../utils/store-model';
 import locateExtension from '../../utils/extension-location';
 
@@ -57,8 +57,15 @@ export default class RegistryInstallButtonComponent extends Component {
         switch (state.kind) {
             case 'progress':
                 return state.stage === 'finishing' ? t('finishing') : t(state.stage, { percent: state.percent });
-            case 'buy':
+            case 'buy': {
+                if (state.price.subscription) {
+                    // The plan chosen on the listing's page, else its first: "$19/mo", "Subscribe · $19/mo"
+                    const plan = planOf(this.args.extension, this.extensionPurchase.intervalFor(this.args.extension)) ?? state.price;
+                    const price = t(`per-${plan.interval}`, { price: formatCurrency(plan.amount, state.price.currency) });
+                    return this.size === 'sm' ? price : t(state.price.trialDays > 0 ? 'start-trial' : 'subscribe', { price, days: state.price.trialDays });
+                }
                 return this.size === 'sm' ? formatCurrency(state.price.amount, state.price.currency) : t('buy', { price: formatCurrency(state.price.amount, state.price.currency) });
+            }
             case 'get':
                 return this.size === 'sm' || !state.price?.free ? t('get') : t('get-free');
             case 'unavailable':

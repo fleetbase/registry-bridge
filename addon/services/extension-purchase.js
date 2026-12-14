@@ -2,6 +2,7 @@ import Service, { inject as service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { later } from '@ember/runloop';
+import { planOf } from '../utils/extension-state';
 
 export const PURCHASE_NAMESPACE = '~registry/v1';
 /** Stripe appends these to the return URL (service contract); `purchase_return` is ours. */
@@ -62,6 +63,9 @@ export function checkoutReturnUrl(href, extensionId) {
  * Finalizing state polls the hand-off until the service's webhook has
  * recorded the licence. A refusal (already licensed, publisher not set up,
  * hosting) is kept in `lastError` for the detail panel to show.
+ *
+ * A listing sold as a subscription is subscribed to the same way, on the plan
+ * chosen on its page (`chooseInterval`; the listing's first plan otherwise).
  */
 export default class ExtensionPurchaseService extends Service {
     @service modalsManager;
@@ -74,6 +78,8 @@ export default class ExtensionPurchaseService extends Service {
     @service registryContext;
     @tracked lastError = null;
     @tracked isStarting = false;
+    /** The plan chosen per listing id, `month` or `year` */
+    @tracked intervals = {};
 
     pollInterval = POLL_INTERVAL;
     pollTimeout = POLL_TIMEOUT;
@@ -82,11 +88,25 @@ export default class ExtensionPurchaseService extends Service {
     redirect = (url) => window.location.assign(url);
     schedule = (fn, ms) => later(fn, ms);
 
+    /** The plan a subscription checkout takes for this listing: the one chosen on its page, else its first. */
+    intervalFor(extension) {
+        const id = extension?.public_id ?? extension?.id;
+        return planOf(extension, this.intervals[id] ?? null)?.interval ?? null;
+    }
+
+    @action chooseInterval(extension, interval) {
+        const id = extension?.public_id ?? extension?.id;
+        if (id) {
+            this.intervals = { ...this.intervals, [id]: interval };
+        }
+    }
+
     /**
      * Ask the service for a hosted checkout and send the buyer there.
      */
     @action async purchase(extension) {
         const extensionId = extension.public_id ?? extension.id;
+        const interval = this.intervalFor(extension);
         const returnUrl = checkoutReturnUrl(window.location.href, extensionId);
         this.lastError = null;
 
@@ -98,7 +118,8 @@ export default class ExtensionPurchaseService extends Service {
         this.isStarting = true;
 
         try {
-            const { url, handoff } = await this.fetch.post('purchases/checkout', { extension: extensionId, return_url: returnUrl, cancel_url: returnUrl }, { namespace: PURCHASE_NAMESPACE });
+            const payload = { extension: extensionId, return_url: returnUrl, cancel_url: returnUrl, ...(interval ? { interval } : {}) };
+            const { url, handoff } = await this.fetch.post('purchases/checkout', payload, { namespace: PURCHASE_NAMESPACE });
             writeStorage(HANDOFF_STORAGE_KEY, { handoff, extension: extensionId, startedAt: Date.now() });
             this.redirect(url);
             return { url, handoff };
@@ -176,6 +197,9 @@ export default class ExtensionPurchaseService extends Service {
             serviceStatus: result?.service_status ?? null,
             amount: result?.purchase?.amount_total ?? null,
             currency: result?.purchase?.currency ?? result?.currency ?? null,
+            // A subscription checkout: its status (trialing or active), plan and trial end
+            mode: result?.mode ?? 'payment',
+            subscription: result?.subscription ?? null,
             ...this.statusButtons(phase),
         });
 

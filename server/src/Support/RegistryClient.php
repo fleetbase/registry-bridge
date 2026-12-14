@@ -92,6 +92,11 @@ class RegistryClient
 
     public const INSTANCE_PURCHASES_PATH = 'v1/instances/me/purchases';
 
+    /** The organization's subscriptions: list, cancel and resume, and Stripe's portal for the card and invoices. */
+    public const INSTANCE_SUBSCRIPTIONS_PATH = 'v1/instances/me/subscriptions';
+
+    public const INSTANCE_BILLING_PORTAL_PATH = 'v1/instances/me/billing/portal';
+
     protected const CACHE_PREFIX = 'registry-bridge:registry-client';
 
     protected string $host;
@@ -314,9 +319,9 @@ class RegistryClient
      *
      * A service without the endpoint answers 404 or 405, which surfaces as a `RegistryServiceException`.
      *
-     * @param array<string, mixed> $payload `extension` (slug, `ext_` id or package name), `return_url`, optional `cancel_url`, `email`
+     * @param array<string, mixed> $payload `extension` (slug, `ext_` id or package name), `return_url`, optional `cancel_url`, `email`, `supports`, `interval`
      *
-     * @return array{url: string, handoff: string, status: string, amount: int|null, currency: string|null}
+     * @return array{url: string, handoff: string, status: string, mode: string, amount: int|null, currency: string|null}
      *
      * @throws RegistryUnavailableException|RegistryServiceException
      */
@@ -335,6 +340,7 @@ class RegistryClient
             'url'      => $url,
             'handoff'  => $handoff,
             'status'   => is_string($body['status'] ?? null) ? $body['status'] : 'open',
+            'mode'     => ($body['mode'] ?? null) === 'subscription' ? 'subscription' : 'payment',
             'amount'   => is_numeric($body['amount'] ?? null) ? (int) $body['amount'] : null,
             'currency' => is_string($body['currency'] ?? null) ? $body['currency'] : null,
         ];
@@ -357,6 +363,60 @@ class RegistryClient
         }
 
         return $body;
+    }
+
+    /**
+     * The subscriptions of the instance's organization (on the cloud: the company's), never cached.
+     *
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function subscriptions(): array
+    {
+        $this->requireToken();
+
+        return static::extractList($this->send('get', static::INSTANCE_SUBSCRIPTIONS_PATH));
+    }
+
+    /**
+     * Stop a subscription's renewal (`cancel`) or undo a pending cancellation (`resume`).
+     *
+     * @return array<string, mixed> the subscription as it stands now
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function changeSubscription(string $subscription, string $change): array
+    {
+        if (!in_array($change, ['cancel', 'resume'], true)) {
+            throw new \InvalidArgumentException('A subscription can only be cancelled or resumed.');
+        }
+
+        $this->requireToken();
+        $body = static::unwrap($this->send('post', static::INSTANCE_SUBSCRIPTIONS_PATH . '/' . static::encodePathSegment($subscription) . '/' . $change));
+        // The licence in `me` carries the subscription's state
+        $this->forgetInstanceState();
+
+        return $body;
+    }
+
+    /**
+     * A Stripe customer portal session for the organization's card and invoices.
+     *
+     * @return string the portal URL
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function billingPortal(string $returnUrl): string
+    {
+        $this->requireToken();
+        $body = static::unwrap($this->send('post', static::INSTANCE_BILLING_PORTAL_PATH, ['return_url' => $returnUrl]));
+        $url  = $body['url'] ?? null;
+        if (!is_string($url) || $url === '') {
+            throw new RegistryServiceException('The registry service did not return a billing portal URL.', 502);
+        }
+
+        return $url;
     }
 
     /**
@@ -471,6 +531,26 @@ class RegistryClient
         $this->forgetInstanceState();
 
         return is_string($body['owner']['status'] ?? null) ? $body['owner']['status'] : 'pending';
+    }
+
+    /**
+     * Tell the service the versions this instance runs now (`PATCH /v1/instances/me`), after an upgrade, without
+     * registering again: the service answers updates and compatibility from them. A service without the endpoint
+     * answers 404 or 405, which surfaces as a `RegistryServiceException`.
+     *
+     * @param array{console_version?: string, api_version?: string} $versions
+     *
+     * @return array<string, mixed> the instance as the service has it now
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function reportVersions(array $versions): array
+    {
+        $this->requireToken();
+        $body = $this->send('patch', static::INSTANCE_PATH, $versions);
+        $this->forgetInstanceState();
+
+        return is_array($body['instance'] ?? null) ? $body['instance'] : [];
     }
 
     /**
@@ -712,6 +792,7 @@ class RegistryClient
                 'delete' => $request->delete($path, $payload),
                 'get'    => $request->get($path, $payload),
                 'put'    => $request->put($path, $payload),
+                'patch'  => $request->patch($path, $payload),
                 default  => $request->post($path, $payload),
             };
         } catch (\Throwable $e) {

@@ -3,9 +3,22 @@
 namespace Fleetbase\RegistryBridge\Http\Requests;
 
 use Fleetbase\Http\Requests\FleetbaseRequest;
+use Fleetbase\RegistryBridge\Support\ExtensionPermissions;
+use Fleetbase\Support\Auth;
 
+/**
+ * Install and update: needs `registry-bridge install extension` (admins always pass).
+ */
 class InstallExtensionRequest extends FleetbaseRequest
 {
+    /**
+     * The permission action this request needs (see `ExtensionPermissions`).
+     */
+    public function permissionAction(): string
+    {
+        return ExtensionPermissions::INSTALL;
+    }
+
     /**
      * Determine if the user is authorized to make this request.
      *
@@ -13,7 +26,7 @@ class InstallExtensionRequest extends FleetbaseRequest
      */
     public function authorize()
     {
-        return session('company');
+        return (bool) session('company') && ExtensionPermissions::allows(Auth::getUserFromSession($this), $this->permissionAction());
     }
 
     /**

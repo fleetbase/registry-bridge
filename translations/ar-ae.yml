@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: مجانية
     purchased: مشتراة
+    licensed: مرخّصة
     on-sale: عرض خاص
     installed: مثبتة
     installed-version: "مثبت الإصدار v{version}"
@@ -120,6 +121,7 @@ registry-bridge:
     install: تثبيت
     unavailable: غير متاحة هنا
     not-on-cloud: "ليست على Cloud بعد"
+    subscribed: "مشترك"
   purchase:
     title: "شراء {name}"
     your-organization: مؤسستك في السجل
@@ -147,6 +149,12 @@ registry-bridge:
       badge: أُلغي
       title: أُلغيت عملية الدفع
       body: غادرت صفحة الدفع في Stripe قبل الدفع. لم يتم تحصيل أي مبلغ ولم يُمنح أي ترخيص.
+    subscription:
+      badge: "مشترك"
+      trial-badge: "بدأت الفترة التجريبية"
+      terms: "{price}، يتجدد في {date}. يمكنك الإلغاء في أي وقت من المشتراة."
+      trial-terms: "مجاناً حتى {date}، ثم {price}. ألغِه قبل ذلك ولن تدفع شيئاً."
+      body: "الاشتراك مملوك لـ {organization} التي سُجّل لديها هذا المثيل، ويظهر ضمن المشتراة."
   installed:
     auto-update:
       label: "سياسة التحديث التلقائي"
@@ -159,7 +167,6 @@ registry-bridge:
     status:
       up-to-date: محدّثة
       update-available: يتوفر تحديث
-      core: خدمة أساسية
   purchased:
     status:
       installed: "مثبت الإصدار v{version}"
@@ -222,9 +229,12 @@ registry-bridge:
     details: التفاصيل التقنية
     requires: "يتطلب وحدة التحكم {console} وواجهة core API {api}"
     current: "يعمل هذا المثيل بوحدة التحكم {console} وواجهة core API {api}"
+    requires-extension: "يتطلب {name} {range}؛ لدى هذا المثيل {installed}"
+    requires-extension-missing: "يتطلب {name} {range}؛ غير مثبّتة هنا"
     verdicts:
       ready: جاهز للتثبيت
       needs_update: يحتاج إلى تحديث Fleetbase أولًا
+      needs_extension_update: "يحتاج إلى تحديث {name} أولًا"
       unavailable: "غير متاح هنا"
       not_on_cloud: "ليست على Fleetbase Cloud بعد"
     reasons:
@@ -233,6 +243,9 @@ registry-bridge:
       console_too_old: تتطلب هذه الإضافة إصدارًا أحدث من وحدة تحكم Fleetbase. اطلب من المسؤول تحديث Fleetbase، ثم ثبّتها.
       core_too_new: لم تُحدَّث هذه الإضافة بعد لإصدار Fleetbase الذي تستخدمه.
       console_too_new: لم تُحدَّث هذه الإضافة بعد لإصدار وحدة تحكم Fleetbase الذي تستخدمه.
+      missing_extension: "تتطلب هذه الإضافة {name} ({range})، وهي غير مثبّتة على Fleetbase هذا. ثبّتها أولًا."
+      extension_too_new: "تعمل هذه الإضافة مع {name} {range}، ولدى Fleetbase هذا {installed}. لم تُحدَّث بعد لهذا الإصدار."
+      extension_too_old: "تتطلب هذه الإضافة {name} {range}، ولدى Fleetbase هذا {installed}. اطلب من المسؤول تحديث {name}، ثم ثبّتها."
       hosting-cloud: هذه الإضافة متاحة فقط على Fleetbase Cloud.
       hosting-self-hosted: هذه الإضافة متاحة فقط على Fleetbase المستضاف ذاتيًا.
       no_release: لا يوجد إصدار من هذه الإضافة لتثبيته بعد.
@@ -269,6 +282,10 @@ registry-bridge:
         not_on_cloud: "لم تُضف هذه الإضافة إلى Fleetbase Cloud بعد."
         registration: اربط Fleetbase هذا بسجل الإضافات أولاً.
         unauthorized: لا يسمح دورك بتثبيت الإضافات. اطلب من المسؤول.
+      subscribe: "اشترك · {price}"
+      start-trial: "جرّبه مجاناً لمدة {days} يوماً · ثم {price}"
+      per-month: "{price}/شهر"
+      per-year: "{price}/سنة"
     verdict:
       details: عرض التفاصيل
       installed: "مثبّتة"
@@ -276,6 +293,7 @@ registry-bridge:
       inline:
         ready: يعمل مع Fleetbase لديك
         needs_update: يحتاج إلى تحديث Fleetbase
+        needs_extension_update: "يحتاج إلى تحديث {name}"
         unavailable: "غير متاح هنا"
         not_on_cloud: "ليست على Fleetbase Cloud بعد"
       short:
@@ -393,6 +411,14 @@ registry-bridge:
         renews: تتجدد في {date}
         refunded: مستردّة
         revoked: ملغاة
+        monthly: "شهري"
+        yearly: "سنوي"
+        subscription:
+          trial-ends: "{plan} · تنتهي الفترة التجريبية في {date}"
+          renews: "{plan} · يتجدد في {date}"
+          past-due: "{plan} · تعذّر الدفع"
+          ends: "{plan} · ينتهي في {date}"
+          ended: "{plan} · انتهى في {date}"
       status:
         installed: مثبّتة
         not-installed: غير مثبّتة
@@ -409,3 +435,31 @@ registry-bridge:
           default: "سيتوقف {name} عن العمل في Fleetbase لديك. تبقى بياناتك، ويمكنك تثبيته مجدداً في أي وقت."
           in-app: "سيُزال {name} من {app}. تبقى طلباتك وسائقوك وسجلّك، ويمكنك تثبيته مجدداً في أي وقت."
           paid: "سيتوقف {name} عن العمل هنا، لكن مشترياتك تبقى. أعد تثبيته من المشتراة مجاناً."
+          subscription: "سيتوقف {name} عن العمل هنا، لكن الاشتراك يبقى سارياً ويتجدد. ألغِه من المشتراة."
+      subscription-cancel: "إلغاء الاشتراك"
+      subscription-resume: "الإبقاء على الاشتراك"
+      subscription-note:
+        past_due: "تعذّر على Stripe خصم المبلغ من البطاقة. حدّثها من إدارة الفوترة قبل انتهاء المحاولات، وإلا سينتهي الاشتراك."
+        ending: "سينتهي مع نهاية هذه الفترة. أبقِ عليه ليستمر في التجدد."
+        ended: "انتهى هذا الاشتراك. اشترك مجدداً لتثبيته أو مواصلة استخدامه."
+    plans:
+      label: "خطة الفوترة"
+      month: "شهري"
+      year: "سنوي"
+      saving: "وفّر {percent}%"
+      trial: "فترة تجريبية مجانية لمدة {days} يوماً، دون أي رسوم حتى انتهائها."
+      terms: "يغطي حتى 5 مثيلات من Fleetbase. يمكنك الإلغاء في أي وقت؛ ويستمر حتى نهاية الفترة المدفوعة."
+  subscriptions:
+    cancel:
+      title: "إلغاء {name}؟"
+      body: "يظل {name} يعمل حتى {date}، ثم يتوقف عن التجدد وينتهي ترخيصه. يمكنك الاحتفاظ به حتى ذلك الحين."
+      body-undated: "يظل {name} يعمل حتى نهاية الفترة المدفوعة، ثم يتوقف عن التجدد وينتهي ترخيصه."
+      accept: "إلغاء الاشتراك"
+      keep: "الإبقاء عليه"
+      done: "لن يتجدد {name}. سيعمل حتى نهاية الفترة."
+    resume:
+      done: "سيستمر {name} في التجدد."
+    failed: "تعذّر على السجل تغيير الاشتراك. حاول مرة أخرى."
+    portal-failed: "تعذّر فتح الفوترة. حاول مرة أخرى."
+    manage-billing: "إدارة الفوترة"
+    manage-billing-help: "غيّر البطاقة واطّلع على الفواتير ونزّل الإيصالات على Stripe."

@@ -41,6 +41,12 @@ Route::prefix($prefix)->middleware(['fleetbase.registry'])->namespace('Fleetbase
                 $router->get('{handoff}', 'ServicePurchaseController@handoff');
             });
 
+            $router->group(['prefix' => 'subscriptions'], function ($router) {
+                $router->post('{subscription}/cancel', 'ServiceSubscriptionController@cancel');
+                $router->post('{subscription}/resume', 'ServiceSubscriptionController@resume');
+            });
+            $router->post('billing/portal', 'ServiceSubscriptionController@portal');
+
             $router->group(['prefix' => 'registry-extensions'], function ($router) {
                 $router->get('/', 'RegistryExtensionController@query');
                 $router->get('context', 'RegistryExtensionController@context');

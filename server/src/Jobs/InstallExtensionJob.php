@@ -14,7 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
  * ExtensionInstaller; the job only carries the record id.
  *
  * Run a worker with a timeout above the longest install, for example:
- *   php artisan queue:work --queue=installer --timeout=7200
+ *   php artisan queue:work --queue=installer --timeout=7200 --tries=1
  */
 class InstallExtensionJob implements ShouldQueue
 {

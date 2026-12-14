@@ -195,6 +195,17 @@ class InstallerConfig
     }
 
     /**
+     * Whether the installer may rebuild the console when `console_build` is not set: where the console serves the
+     * runtime engines itself (a base URL is set), or where the console's source checkout is on this host (a
+     * `package.json` at the console path, as on a source install). Not in the Docker image, whose API container has
+     * an empty console folder and serves the engines itself.
+     */
+    public static function consoleCanBuild(string $consolePath, bool $serve): bool
+    {
+        return !$serve || is_file(rtrim($consolePath, '/') . '/package.json');
+    }
+
+    /**
      * @param array<string, mixed> $config the `registry-bridge.installer` array
      */
     public static function fromArray(array $config): self
@@ -232,7 +243,7 @@ class InstallerConfig
             reloadOctane: (bool) ($config['reload_octane'] ?? false),
             composerFlags: array_values(array_map('strval', (array) ($config['composer_flags'] ?? self::DEFAULT_COMPOSER_FLAGS))),
             batchArtisan: (bool) ($config['batch_artisan'] ?? true),
-            consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : !$serve,
+            consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : static::consoleCanBuild($consolePath, $serve),
             runtimeEnginesFilesUrl: $filesUrl === '' ? null : $filesUrl,
         );
     }

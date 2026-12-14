@@ -26,9 +26,18 @@ module('Unit | Utility | store-model', function () {
     test('the button follows the listing state', function (assert) {
         assert.strictEqual(buttonState(listing({ payment_required: false })).kind, 'get');
         assert.strictEqual(buttonState(listing({ payment_required: true, price: 900 }), {}).kind, 'buy');
+        assert.strictEqual(buttonState(listing({ payment_required: true, price: 900, is_licensed: true }), {}).kind, 'get', 'a granted licence installs without buying');
         assert.strictEqual(buttonState(listing({ is_installed: true })).kind, 'open');
         assert.strictEqual(buttonState(listing({ is_installed: true, update_available: true, latest_version: '1.3.0' })).kind, 'update');
         assert.strictEqual(buttonState(listing({}, verdict('needs_update', 'console_too_old'))).kind, 'blocked');
+
+        // Buy waits for the verdict: nobody should pay for an extension this Fleetbase cannot run
+        const paid = (compatibility) =>
+            listing({ payment_required: true, price: 900, is_installable: false }, { install_blocked_code: 'licence_required', purchase_available: true, ...compatibility });
+        assert.strictEqual(buttonState(paid(verdict('ready'))).kind, 'buy');
+        assert.strictEqual(buttonState(paid({})).kind, 'buy', 'an API without a verdict still offers Buy');
+        assert.strictEqual(buttonState(paid(verdict('needs_update', 'console_too_old'))).kind, 'blocked');
+        assert.strictEqual(buttonState(paid(verdict('unavailable', 'missing_extension'))).kind, 'unavailable');
         assert.strictEqual(buttonState(listing({ is_installable: false }, { install_blocked_code: 'hosting', ...verdict('unavailable', 'hosting') })).kind, 'unavailable');
     });
 

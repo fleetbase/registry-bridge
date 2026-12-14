@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: Безкоштовно
     purchased: Придбано
+    licensed: Ліцензовано
     on-sale: Знижка
     installed: Встановлено
     installed-version: "Встановлено v{version}"
@@ -120,6 +121,7 @@ registry-bridge:
     install: Встановити
     unavailable: Тут недоступне
     not-on-cloud: "Ще немає в Cloud"
+    subscribed: "Підписка"
   purchase:
     title: "Придбати {name}"
     your-organization: вашої організації в реєстрі
@@ -147,6 +149,12 @@ registry-bridge:
       badge: Скасовано
       title: Оплату скасовано
       body: Ви вийшли з оплати Stripe до сплати. Кошти не списано, ліцензію не надано.
+    subscription:
+      badge: "Підписано"
+      trial-badge: "Пробний період розпочато"
+      terms: "{price}, поновлюється {date}. Скасувати можна будь-коли в розділі «Придбані»."
+      trial-terms: "Безкоштовно до {date}, далі {price}. Скасуйте до цієї дати — і нічого не сплатите."
+      body: "Підписку оформлено для {organization}, до якої зареєстровано цей екземпляр; її видно в розділі «Придбані»."
   installed:
     auto-update:
       label: "Політика автооновлення"
@@ -159,7 +167,6 @@ registry-bridge:
     status:
       up-to-date: Актуальне
       update-available: Є оновлення
-      core: Базова служба
   purchased:
     status:
       installed: "Встановлено v{version}"
@@ -222,9 +229,12 @@ registry-bridge:
     details: Технічні деталі
     requires: "Потрібні консоль {console} і core API {api}"
     current: "Цей екземпляр працює на консолі {console} і core API {api}"
+    requires-extension: "Потрібне {name} {range}; у цьому екземплярі {installed}"
+    requires-extension-missing: "Потрібне {name} {range}; тут не встановлено"
     verdicts:
       ready: Готово до встановлення
       needs_update: Спершу потрібно оновити Fleetbase
+      needs_extension_update: "Спершу потрібно оновити {name}"
       unavailable: "Тут недоступно"
       not_on_cloud: "Ще немає у Fleetbase Cloud"
     reasons:
@@ -233,6 +243,9 @@ registry-bridge:
       console_too_old: Для цього розширення потрібна новіша версія консолі Fleetbase. Попросіть адміністратора оновити Fleetbase, а потім встановіть його.
       core_too_new: Це розширення ще не оновлено для вашої версії Fleetbase.
       console_too_new: Це розширення ще не оновлено для вашої версії консолі Fleetbase.
+      missing_extension: "Для цього розширення потрібне {name} ({range}), яке не встановлено в цьому Fleetbase. Спершу встановіть його."
+      extension_too_new: "Це розширення працює з {name} {range}, а в цьому Fleetbase {installed}. Його ще не оновлено для цієї версії."
+      extension_too_old: "Для цього розширення потрібне {name} {range}, а в цьому Fleetbase {installed}. Попросіть адміністратора оновити {name}, а потім встановіть його."
       hosting-cloud: Це розширення доступне лише у Fleetbase Cloud.
       hosting-self-hosted: Це розширення доступне лише для самостійно розгорнутого Fleetbase.
       no_release: Для цього розширення ще немає версії для встановлення.
@@ -269,6 +282,10 @@ registry-bridge:
         not_on_cloud: "Це розширення ще не додано до Fleetbase Cloud."
         registration: Спершу підключіть цей Fleetbase до реєстру розширень.
         unauthorized: Ваша роль не дозволяє встановлювати розширення. Зверніться до адміністратора.
+      subscribe: "Підписатися · {price}"
+      start-trial: "Безкоштовно {days} дн. · далі {price}"
+      per-month: "{price}/міс."
+      per-year: "{price}/рік"
     verdict:
       details: Показати подробиці
       installed: "Встановлено"
@@ -276,6 +293,7 @@ registry-bridge:
       inline:
         ready: Працює з вашим Fleetbase
         needs_update: Потрібне оновлення Fleetbase
+        needs_extension_update: "Потрібне оновлення {name}"
         unavailable: "Тут недоступно"
         not_on_cloud: "Ще немає у Fleetbase Cloud"
       short:
@@ -393,6 +411,14 @@ registry-bridge:
         renews: Поновлюється {date}
         refunded: Повернено
         revoked: Відкликано
+        monthly: "Щомісяця"
+        yearly: "Щороку"
+        subscription:
+          trial-ends: "{plan} · пробний період до {date}"
+          renews: "{plan} · поновлюється {date}"
+          past-due: "{plan} · оплата не пройшла"
+          ends: "{plan} · завершується {date}"
+          ended: "{plan} · завершилася {date}"
       status:
         installed: Встановлено
         not-installed: Не встановлено
@@ -409,3 +435,31 @@ registry-bridge:
           default: "{name} перестане працювати у вашому Fleetbase. Ваші дані залишаться, і ви зможете встановити його знову будь-коли."
           in-app: "{name} зникне з {app}. Ваші замовлення, водії та історія залишаться, і ви зможете встановити його знову будь-коли."
           paid: "{name} перестане працювати тут, але покупка залишиться. Встановіть його знову з розділу «Придбані» безкоштовно."
+          subscription: "{name} перестане працювати тут, але підписка й далі діятиме та поновлюватиметься. Скасуйте її в розділі «Придбані»."
+      subscription-cancel: "Скасувати підписку"
+      subscription-resume: "Залишити підписку"
+      subscription-note:
+        past_due: "Stripe не вдалося списати кошти з картки. Оновіть її в «Керуванні оплатою», доки не вичерпано спроби, інакше підписка завершиться."
+        ending: "Завершиться разом із цим періодом. Залиште її, щоб вона й далі поновлювалася."
+        ended: "Ця підписка завершилася. Підпишіться знову, щоб установити розширення або й далі ним користуватися."
+    plans:
+      label: "План оплати"
+      month: "Щомісяця"
+      year: "Щороку"
+      saving: "Економія {percent}%"
+      trial: "Безкоштовний пробний період {days} дн., без оплати до його завершення."
+      terms: "Охоплює до 5 екземплярів Fleetbase. Скасувати можна будь-коли; підписка діє до кінця оплаченого періоду."
+  subscriptions:
+    cancel:
+      title: "Скасувати {name}?"
+      body: "{name} працюватиме до {date}, після чого підписка не поновиться, а ліцензія завершиться. До того часу ним можна користуватися."
+      body-undated: "{name} працюватиме до кінця оплаченого періоду, після чого підписка не поновиться, а ліцензія завершиться."
+      accept: "Скасувати підписку"
+      keep: "Залишити"
+      done: "{name} не поновлюватиметься. Розширення працюватиме до кінця періоду."
+    resume:
+      done: "{name} і далі поновлюватиметься."
+    failed: "Реєстру не вдалося змінити підписку. Спробуйте ще раз."
+    portal-failed: "Не вдалося відкрити оплату. Спробуйте ще раз."
+    manage-billing: "Керування оплатою"
+    manage-billing-help: "Змініть картку, перегляньте рахунки й завантажте квитанції у Stripe."

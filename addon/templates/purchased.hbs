@@ -8,6 +8,19 @@
             }}</span>
     </div>
     <p class="rb-muted rb-library-note">{{t "registry-bridge.store.library.purchased-note"}}</p>
+    {{#if this.canManageBilling}}
+        <div class="rb-library-billing">
+            <Button
+                @size="xs"
+                @icon="credit-card"
+                @text={{t "registry-bridge.subscriptions.manage-billing"}}
+                @isLoading={{this.extensionSubscriptions.isOpeningPortal}}
+                @onClick={{this.extensionSubscriptions.openPortal}}
+                data-test-manage-billing
+            />
+            <span class="rb-muted">{{t "registry-bridge.subscriptions.manage-billing-help"}}</span>
+        </div>
+    {{/if}}
 
     {{#if this.isLoading}}
         <div class="rb-loading" aria-busy="true"><Skeleton::Table @rows={{3}} @columns={{4}} @checkbox={{false}} /></div>
@@ -19,7 +32,7 @@
     {{else if this.extensions.length}}
         <div class="rb-lib-list" role="list">
             {{#each this.extensions as |extension|}}
-                <Registry::LibraryRow @extension={{extension}} @variant="purchased" />
+                <Registry::LibraryRow @extension={{extension}} @variant="purchased" @onChanged={{perform this.load}} />
             {{/each}}
         </div>
     {{else}}
