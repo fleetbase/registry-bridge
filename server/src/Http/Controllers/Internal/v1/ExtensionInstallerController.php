@@ -6,6 +6,7 @@ use Fleetbase\Http\Controllers\Controller;
 use Fleetbase\RegistryBridge\Exceptions\RegistryMaintenanceException;
 use Fleetbase\RegistryBridge\Http\Requests\InstallExtensionRequest;
 use Fleetbase\RegistryBridge\Models\RegistryServiceInstall;
+use Fleetbase\RegistryBridge\Support\AutoRegistration;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerException;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
 use Fleetbase\RegistryBridge\Support\RegistryMaintenance;
@@ -71,6 +72,12 @@ class ExtensionInstallerController extends Controller
             RegistryMaintenance::guard();
         } catch (RegistryMaintenanceException $e) {
             return response()->error($e->getMessage(), 503, ['maintenance' => true]);
+        }
+
+        // An instance that registers itself and is not registered yet (one on a placeholder host registers only on
+        // demand) registers now, so the install does not fail on it
+        if ($action !== 'uninstall') {
+            AutoRegistration::beforeInstall();
         }
 
         $async = config('registry-bridge.installer.async', true) !== false;

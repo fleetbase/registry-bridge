@@ -124,7 +124,24 @@ class InstanceRegistration
             'token_hint'        => static::maskToken($token),
             'registered_at'     => $registeredAt,
             'rotated'           => $rotated,
+            // What the service has as this instance's versions: `VersionReport` tells it again when they change
+            'reported_versions' => static::reportedVersions($instance),
         ];
+    }
+
+    /**
+     * The versions in an instance from the service (`console_version`, `api_version`), the empty ones left out.
+     *
+     * @param array<string, mixed> $instance
+     *
+     * @return array{console_version?: string, api_version?: string}
+     */
+    public static function reportedVersions(array $instance): array
+    {
+        return array_filter([
+            'console_version' => Arr::get($instance, 'console_version'),
+            'api_version'     => Arr::get($instance, 'api_version'),
+        ], fn ($value) => is_string($value) && $value !== '');
     }
 
     /**

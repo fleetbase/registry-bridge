@@ -43,6 +43,9 @@ return [
         // name, URL, versions and a random key it generates, and gets its instance token back. `registry:init` (run by
         // the deploy script), the scheduler, onboarding and an admin opening Extensions all try it; a failure never
         // breaks any of them and is tried again later. Set `enabled` to false to register with a code only.
+        // An instance whose APP_URL is not a public host (localhost, .test, …) or with APP_ENV=testing registers only
+        // when asked (an admin opening Extensions, an install, `registry:auto-register`): CI runs and developer
+        // machines do not each add an instance to the registry.
         'auto_register' => [
             'enabled' => Utils::castBoolean(env('REGISTRY_AUTO_REGISTER', true)),
             // When the first admin's name and email are sent, so the service can email them the link that confirms

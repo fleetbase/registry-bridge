@@ -11,6 +11,7 @@ use Fleetbase\RegistryBridge\Support\RegistryConfig;
 use Fleetbase\RegistryBridge\Support\RegistrySettings;
 use Fleetbase\RegistryBridge\Support\ServiceCatalog;
 use Fleetbase\RegistryBridge\Support\ServiceCheckout;
+use Fleetbase\RegistryBridge\Support\VersionReport;
 use Fleetbase\RegistryBridge\Tests\Support\RecordingInstanceRegistration;
 use Fleetbase\RegistryBridge\Tests\Support\RegistryServiceFake;
 use Fleetbase\RegistryBridge\Tests\Support\StoredRegistrySettings;
@@ -51,7 +52,7 @@ function bootSelfHosted(RegistryServiceFake $service, array $registry = [], arra
     $container->instance(Factory::class, $service->http);
     $container->instance('log', new Psr\Log\NullLogger());
     $container->instance('config', new Config([
-        'app'             => ['name' => 'Acme Fleet', 'url' => 'https://fleet.example.test'],
+        'app'             => ['name' => 'Acme Fleet', 'url' => 'https://fleet.acme-logistics.com'],
         'registry-bridge' => ['registry' => array_merge(['service_url' => RegistryServiceFake::SERVICE_URL], $registry)],
     ]));
     $container->instance('encrypter', new class implements StringEncrypter {
@@ -188,7 +189,7 @@ test('an instance registers itself with no code: its name, URL, versions and a k
         ->and($request->hasHeader('Authorization'))->toBeFalse()
         // Nothing about a person, and no token to replace: a deploy registers the instance, not its admin
         ->and(array_diff(array_keys($sent), ['api_version', 'console_version']))->toEqualCanonicalizing(['name', 'kind', 'host', 'instance_key'])
-        ->and($sent)->toMatchArray(['name' => 'Acme Fleet', 'kind' => 'self_hosted', 'host' => 'https://fleet.example.test'])
+        ->and($sent)->toMatchArray(['name' => 'Acme Fleet', 'kind' => 'self_hosted', 'host' => 'https://fleet.acme-logistics.com'])
         ->and(strlen($sent['instance_key']))->toBe(64)
         // The key is kept, the token is stored encrypted and applied to the running config
         ->and($settings[AutoRegistration::SETTING_KEY])->toBe($sent['instance_key'])
@@ -339,7 +340,7 @@ test('with no admin yet the instance registers without an owner, and onboarding 
 test('onboarding can say beforehand whether the first admin\'s details go to the registry', function (array $registry, array $stored, bool $registers, bool $sendsOwner) {
     bootSelfHosted($this->service, $registry, $stored);
 
-    expect(AutoRegistration::notice())->toBe(['registers' => $registers, 'sends_owner' => $sendsOwner, 'service_url' => $registers ? RegistryServiceFake::SERVICE_URL : null])
+    expect(AutoRegistration::notice())->toBe(['registers' => $registers, 'on_demand' => false, 'sends_owner' => $sendsOwner, 'service_url' => $registers ? RegistryServiceFake::SERVICE_URL : null])
         ->and($this->service->requests)->toBe([]);
 })->with([
     'a fresh install'                => [[], [], true, true],
@@ -695,7 +696,7 @@ test('an unlinked instance installs free extensions and cannot buy until its own
         // A licence it already holds still installs
         ->and(ServiceCatalog::installBlock(true, 'both', 'self_hosted', true, true, ['@acme/paid'], '1.0.0', false, false))->toBeNull();
 
-    expect(fn () => ServiceCheckout::start(RegistryClient::fromConfig($config), $config, 'acme-paid', 'https://fleet.example.test/return'))
+    expect(fn () => ServiceCheckout::start(RegistryClient::fromConfig($config), $config, 'acme-paid', 'https://fleet.acme-logistics.com/return'))
         ->toThrow(RegistryServiceException::class, 'confirmed registry account')
         ->and($this->service->requests)->toBe([]);
 
@@ -753,4 +754,242 @@ test('the client sends the owner request with the instance token and refuses a r
     } catch (RegistryServiceException $e) {
         expect($e->status())->toBe(409)->and($e->serviceCode())->toBe('instance_linked');
     }
+});
+
+/*
+ * Placeholder hosts and APP_ENV=testing: a developer's machine or a CI run registers only on demand.
+ */
+
+const ME_PATH = 'v1/instances/me';
+
+test('a placeholder host is localhost, a loopback or reserved address, a dotless name or a placeholder domain', function (mixed $url, bool $placeholder) {
+    expect(AutoRegistration::placeholderHost($url))->toBe($placeholder);
+})->with([
+    'localhost'                 => ['http://localhost:8000', true],
+    'bare localhost'            => ['localhost', true],
+    'loopback'                  => ['http://127.0.0.1:8000', true],
+    'IPv6 loopback'             => ['http://[::1]:8000', true],
+    'any address'               => ['http://0.0.0.0', true],
+    '.localhost'                => ['https://fleet.localhost', true],
+    '.test'                     => ['https://fleetbase.test', true],
+    '.local'                    => ['http://fleetbase.local', true],
+    'docker host'               => ['http://host.docker.internal:8000', true],
+    'a container name'          => ['http://application:8000', true],
+    'example.com'               => ['https://example.com', true],
+    'under example.com'         => ['https://fleet.example.com', true],
+    'no APP_URL'                => [null, true],
+    'an empty APP_URL'          => ['', true],
+    'a public host'             => ['https://fleet.acme-logistics.com', false],
+    'a public host and port'    => ['http://fleet.acme-logistics.com:8000', false],
+    'a private network address' => ['http://192.168.1.20:8000', false],
+    'another private address'   => ['http://10.0.4.7', false],
+    'a public address'          => ['http://8.8.8.8', false],
+]);
+
+test('on localhost, onboarding, deploy and the scheduler do not register; an admin, an install and the command do', function () {
+    bootSelfHosted($this->service);
+    config(['app.url' => 'http://localhost:8000']);
+    $this->service->on('POST', AUTO_PATH, 'instances-register-auto');
+
+    foreach ([AutoRegistration::TRIGGER_DEPLOY, AutoRegistration::TRIGGER_SCHEDULE, AutoRegistration::TRIGGER_ONBOARDING] as $trigger) {
+        $result = AutoRegistration::ensure($trigger);
+        expect($result['status'])->toBe(AutoRegistration::STATUS_ON_DEMAND)
+            ->and($result['message'])->toContain('localhost')
+            ->and(AutoRegistration::due($trigger))->toBeFalse();
+    }
+
+    // Onboarding starts nothing at all
+    AutoRegistration::onAccountCreated((object) ['type' => 'admin']);
+    expect($this->service->requests)->toBe([])
+        ->and(RecordingInstanceRegistration::$settings)->toBe([])
+        ->and(AutoRegistration::describe()['on_demand'])->toContain('localhost')
+        ->and(AutoRegistration::notice())->toMatchArray(['registers' => true, 'on_demand' => true, 'sends_owner' => false]);
+
+    // An admin opening Extensions registers it, without sending the first admin's address
+    expect(AutoRegistration::due(AutoRegistration::TRIGGER_ADMIN))->toBeTrue()
+        ->and(AutoRegistration::due(AutoRegistration::TRIGGER_INSTALL))->toBeTrue();
+    $result = AutoRegistration::ensure(AutoRegistration::TRIGGER_ADMIN);
+
+    [$request] = $this->service->requestsTo('POST', AUTO_PATH);
+    expect($result['status'])->toBe(AutoRegistration::STATUS_REGISTERED)
+        ->and($result['owner'])->toBeNull()
+        ->and($request->data())->not->toHaveKey('owner')
+        ->and($request->data()['host'])->toBe('http://localhost:8000')
+        ->and($this->service->requestsTo('PUT', OWNER_PATH))->toBe([]);
+
+    // Once registered, the triggers that do not register it see a current instance
+    expect(AutoRegistration::ensure(AutoRegistration::TRIGGER_SCHEDULE)['status'])->toBe(AutoRegistration::STATUS_CURRENT);
+});
+
+test('an admin asking for the confirmation link on localhost still sends it', function () {
+    bootSelfHosted($this->service, [], storedSelfRegistration());
+    config(['app.url' => 'http://localhost:8000']);
+    $this->service->on('PUT', OWNER_PATH, 'instances-me-owner');
+
+    expect(AutoRegistration::ownerAllowed(AutoRegistration::TRIGGER_MANUAL, RegistryConfig::OWNER_ADMIN, true))->toBeTrue()
+        ->and(AutoRegistration::ownerAllowed(AutoRegistration::TRIGGER_ADMIN, RegistryConfig::OWNER_ADMIN, true))->toBeFalse()
+        // REGISTRY_AUTO_REGISTER_OWNER=always is the operator's choice, placeholder host or not
+        ->and(AutoRegistration::ownerAllowed(AutoRegistration::TRIGGER_DEPLOY, RegistryConfig::OWNER_ALWAYS, true))->toBeTrue()
+        ->and(AutoRegistration::askOwner()['status'])->toBe('asked');
+});
+
+test('APP_ENV=testing registers only on demand, whatever the host', function () {
+    bootSelfHosted($this->service);
+    config(['app.env' => 'testing']);
+    $this->service->on('POST', AUTO_PATH, 'instances-register-auto');
+
+    $result = AutoRegistration::ensure(AutoRegistration::TRIGGER_DEPLOY);
+    expect($result['status'])->toBe(AutoRegistration::STATUS_ON_DEMAND)
+        ->and($result['message'])->toContain('APP_ENV is testing')
+        ->and($this->service->requests)->toBe([])
+        // --force is someone asking
+        ->and(AutoRegistration::ensure(AutoRegistration::TRIGGER_DEPLOY, true)['status'])->toBe(AutoRegistration::STATUS_REGISTERED);
+});
+
+test('an install on an unregistered placeholder host registers first; a registered instance sends nothing', function () {
+    bootSelfHosted($this->service);
+    config(['app.url' => 'https://fleetbase.test']);
+    $this->service->on('POST', AUTO_PATH, 'instances-register-auto');
+
+    AutoRegistration::beforeInstall();
+    expect($this->service->requestsTo('POST', AUTO_PATH))->toHaveCount(1)
+        ->and(autoState()['trigger'])->toBe('install')
+        ->and(RegistryConfig::current()->isRegistered())->toBeTrue();
+
+    AutoRegistration::beforeInstall();
+    expect($this->service->requests)->toHaveCount(1);
+
+    // Turned off, or paused by an admin who unregistered: nothing
+    bootSelfHosted($this->service, ['auto_register' => ['enabled' => false]]);
+    AutoRegistration::beforeInstall();
+    bootSelfHosted($this->service, [], [AutoRegistration::SETTING_STATE => ['paused' => true]]);
+    AutoRegistration::beforeInstall();
+    expect($this->service->requests)->toHaveCount(1);
+});
+
+test('registry:init on localhost says how it registers and exits 0; registry:auto-register by hand registers it', function () {
+    $container = bootSelfHosted($this->service);
+    config(['app.url' => 'http://localhost:8000']);
+    $this->service->on('POST', AUTO_PATH, 'instances-register-auto');
+
+    [$code, $output] = runSelfCommand($container, new Initialize());
+    expect($code)->toBe(0)->and($output)->toContain('Not registered')->and($output)->toContain('localhost');
+
+    [$code, $output] = runSelfCommand($container, new AutoRegisterInstance(), ['--scheduled' => true, '--json' => true]);
+    expect($code)->toBe(0)->and(json_decode($output, true)['status'])->toBe('on_demand')
+        ->and($this->service->requests)->toBe([]);
+
+    [$code, $output] = runSelfCommand($container, new AutoRegisterInstance(), ['--json' => true]);
+    expect($code)->toBe(0)->and(json_decode($output, true)['status'])->toBe('registered')
+        ->and(autoState()['trigger'])->toBe('command');
+});
+
+test('the scheduler runs the scheduled form of registry:auto-register', function () {
+    $container = bootSelfHosted($this->service);
+    $schedule  = selfSchedule($container);
+    RegistryBridgeServiceProvider::scheduleAutoRegistration($schedule);
+
+    expect($schedule->events()[0]->command)->toContain('registry:auto-register --scheduled');
+});
+
+/*
+ * Versions after an upgrade: PATCH /v1/instances/me, no new token.
+ */
+
+/** The service's answer to PATCH /v1/instances/me, as the registry sends it. */
+function versionsAnswer(string $console, string $api): array
+{
+    return ['instance' => ['id' => 'inst_self', 'kind' => 'self_hosted', 'console_version' => $console, 'api_version' => $api, 'linked' => false, 'owner_status' => 'none']];
+}
+
+test('a registration remembers the versions the service has', function () {
+    bootSelfHosted($this->service);
+    $this->service->on('POST', AUTO_PATH, 'instances-register-auto');
+
+    $summary = AutoRegistration::ensure(AutoRegistration::TRIGGER_DEPLOY)['summary'];
+    $fixture = RegistryServiceFake::fixture('instances-register-auto')['body']['instance'];
+
+    expect($summary['reported_versions'])->toBe(InstanceRegistration::reportedVersions($fixture));
+});
+
+test('after an upgrade the instance tells the service its versions once, and keeps its token', function () {
+    bootSelfHosted($this->service, [], storedSelfRegistration(['reported_versions' => ['console_version' => '0.9.4', 'api_version' => '2.0.6']]));
+    $this->service->respondWith('PATCH', ME_PATH, 200, versionsAnswer('0.9.5', '2.0.7'));
+
+    $result = VersionReport::sync(null, ['console_version' => '0.9.5', 'api_version' => 'v2.0.7']);
+
+    [$request] = $this->service->requestsTo('PATCH', ME_PATH);
+    expect($result['status'])->toBe(VersionReport::STATUS_REPORTED)
+        ->and($result['message'])->toContain('console 0.9.5')->toContain('core API 2.0.7')
+        ->and($request->data())->toBe(['console_version' => '0.9.5', 'api_version' => '2.0.7'])
+        ->and($request->header('Authorization'))->toBe(['Bearer ' . SELF_TOKEN])
+        ->and(RegistryConfig::current()->instance()['reported_versions'])->toBe(['console_version' => '0.9.5', 'api_version' => '2.0.7'])
+        ->and(RegistryConfig::current()->instanceToken())->toBe(SELF_TOKEN)
+        ->and($this->service->requestsTo('POST', AUTO_PATH))->toBe([]);
+
+    // Nothing changed since: nothing sent
+    expect(VersionReport::sync(null, ['console_version' => '0.9.5', 'api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_CURRENT)
+        ->and($this->service->requestsTo('PATCH', ME_PATH))->toHaveCount(1);
+});
+
+test('a version this instance cannot detect is neither compared nor sent', function () {
+    bootSelfHosted($this->service, [], storedSelfRegistration(['reported_versions' => ['console_version' => '0.9.4', 'api_version' => '2.0.6']]));
+    $this->service->respondWith('PATCH', ME_PATH, 200, versionsAnswer('0.9.4', '2.0.7'));
+
+    expect(VersionReport::sync(null, ['console_version' => null, 'api_version' => '2.0.6'])['status'])->toBe(VersionReport::STATUS_CURRENT)
+        ->and(VersionReport::sync(null, ['console_version' => null, 'api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_REPORTED)
+        ->and($this->service->requestsTo('PATCH', ME_PATH)[0]->data())->toBe(['api_version' => '2.0.7'])
+        ->and(VersionReport::sync(null, ['console_version' => null, 'api_version' => null])['status'])->toBe(VersionReport::STATUS_SKIPPED);
+});
+
+test('an instance registered before this version reports once; an older registry is asked again only after a day', function () {
+    // No reported_versions: registered by an earlier bridge
+    bootSelfHosted($this->service, [], storedSelfRegistration());
+    $this->service->respondWith('PATCH', ME_PATH, 405, ['errors' => ['Method not allowed.']]);
+
+    $result = VersionReport::sync(null, ['api_version' => '2.0.7']);
+    expect($result['status'])->toBe(VersionReport::STATUS_NOT_SUPPORTED)
+        ->and($result['message'])->toContain('does not take version reports')
+        ->and(strtotime(RegistryConfig::current()->instance()['versions_retry_after']))->toBeGreaterThan(time() + 23 * 3600)
+        // The registration itself is untouched
+        ->and(RegistryConfig::current()->instanceToken())->toBe(SELF_TOKEN)
+        ->and(RegistryConfig::current()->instance()['id'])->toBe('inst_self');
+
+    expect(VersionReport::sync(null, ['api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_NOT_SUPPORTED)
+        ->and($this->service->requestsTo('PATCH', ME_PATH))->toHaveCount(1);
+});
+
+test('an unreachable service, a refused token or no registration leaves everything as it was', function () {
+    bootSelfHosted($this->service, [], storedSelfRegistration(['reported_versions' => ['api_version' => '2.0.6']]));
+    $this->service->unreachable();
+    expect(VersionReport::sync(null, ['api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_UNAVAILABLE);
+
+    $this->service->unreachable(false);
+    $this->service->respondWith('PATCH', ME_PATH, 401, ['errors' => ['Unauthenticated.']]);
+    expect(VersionReport::sync(null, ['api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_REFUSED)
+        ->and(RecordingInstanceRegistration::$settings)->toBe([]);
+
+    bootSelfHosted($this->service);
+    // The unreachable attempt and the refused one; nothing for an unregistered instance
+    expect(VersionReport::sync(null, ['api_version' => '2.0.7'])['status'])->toBe(VersionReport::STATUS_SKIPPED)
+        ->and($this->service->requestsTo('PATCH', ME_PATH))->toHaveCount(2);
+});
+
+test('registry:init and the scheduled check report the versions of an upgraded instance', function () {
+    $container = bootSelfHosted($this->service, [], storedSelfRegistration(['reported_versions' => ['api_version' => '0.0.1']]));
+    $this->service->on('GET', ME_PATH, 'instances-me-unlinked');
+    $this->service->respondWith('PATCH', ME_PATH, 200, versionsAnswer('0.9.5', '2.0.7'));
+
+    [$code, $output] = runSelfCommand($container, new Initialize());
+    $detected        = VersionReport::detect();
+
+    expect($code)->toBe(0)
+        ->and($detected['api_version'])->not->toBeNull()
+        ->and($this->service->requestsTo('PATCH', ME_PATH))->toHaveCount(1)
+        ->and($this->service->requestsTo('PATCH', ME_PATH)[0]->data())->toMatchArray(['api_version' => $detected['api_version']])
+        ->and($output)->toContain('Told the Registry Service');
+
+    $container       = bootSelfHosted($this->service, [], storedSelfRegistration(['reported_versions' => ['api_version' => '0.0.1']]));
+    [$code, $output] = runSelfCommand($container, new AutoRegisterInstance(), ['--scheduled' => true, '--json' => true]);
+    expect($code)->toBe(0)->and(json_decode($output, true)['versions'])->toBe('reported');
 });
