@@ -235,6 +235,41 @@ test('a console that cannot take the prebuilt dist installs the engine package a
         ->and($this->sandbox->manifest()->has(HELLO_NPM))->toBeFalse();
 })->with(['built in', 'no host modules', 'incompatible']);
 
+test('where the console may not be rebuilt, a release that needs a rebuild is refused before anything changes', function (string $case) {
+    $this->sandbox->configOverrides = ['console_build' => false];
+    $fetcher                        = null;
+    if ($case === 'incompatible') {
+        [$listing, $archive] = helloListingWithDist($this->sandbox);
+        $this->service->respondWith('GET', 'v1/catalog/extensions/' . HELLO_ID, 200, $listing);
+        $this->sandbox->writeHostModules('0.5.1');
+        $fetcher = fn (string $url, string $target) => copy($archive, $target);
+    }
+    $this->service->on('POST', 'v1/instances/me/installs', 'instances-installs-installing', 'instances-installs-failed');
+
+    $result = serviceInstaller($this->sandbox, RegistryServiceFake::config(), $fetcher)->run(helloJob());
+
+    expect($result['status'])->toBe('failed')
+        ->and($result['failed_stage'])->toBe('download')
+        ->and($result['message'])->toContain(HELLO_NPM . ' needs the console to be rebuilt')
+        ->and($result['message'])->toContain($case === 'no dist' ? 'has no prebuilt dist' : 'not compatible')
+        ->and($result['message'])->toContain('REGISTRY_INSTALLER_CONSOLE_BUILD=true')
+        ->and($this->sandbox->runner->calls)->toBe([])
+        ->and($this->sandbox->recorder->isInstalled('company-1', helloRef()))->toBeFalse();
+})->with(['no dist', 'incompatible']);
+
+test('where the console may not be rebuilt, a release with usable ready-built files still installs', function () {
+    $this->sandbox->configOverrides = ['console_build' => false];
+    [$listing, $archive]            = helloListingWithDist($this->sandbox);
+    $this->service->respondWith('GET', 'v1/catalog/extensions/' . HELLO_ID, 200, $listing);
+    $this->service->on('POST', 'v1/instances/me/installs', 'instances-installs-installing', 'instances-installs-installed');
+
+    $result = serviceInstaller($this->sandbox, RegistryServiceFake::config(), fn (string $url, string $target) => copy($archive, $target))->run(helloJob());
+
+    expect($result['status'])->toBe('completed')
+        ->and($result['mode'])->toBe('runtime')
+        ->and($this->sandbox->runner->commands())->not->toContain('pnpm build --environment production');
+});
+
 test('a dist the service cannot serve falls back to the engine package and a rebuild, with the reason logged', function () {
     [$listing] = helloListingWithDist($this->sandbox);
     $this->service->respondWith('GET', 'v1/catalog/extensions/' . HELLO_ID, 200, $listing);

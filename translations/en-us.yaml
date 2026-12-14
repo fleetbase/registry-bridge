@@ -237,7 +237,7 @@ registry-bridge:
       hosting-self-hosted: This extension is only available on self-hosted Fleetbase.
       no_release: "There's no version of this extension to install yet."
       not_registered: Connect this Fleetbase to the extension registry to install extensions.
-      needs_console_build: "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Ask whoever runs your Fleetbase."
+      needs_console_build: "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Ask whoever runs your Fleetbase: where the console's source is on the API's server, REGISTRY_INSTALLER_CONSOLE_BUILD=true allows it."
       not_on_cloud: "This extension hasn't been added to Fleetbase Cloud yet."
       not_shipped: "This extension isn't included in this Fleetbase installation. Ask whoever runs your Fleetbase to add it."
       default-ready: Works with your Fleetbase.
