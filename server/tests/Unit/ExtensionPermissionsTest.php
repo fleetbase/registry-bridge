@@ -112,5 +112,8 @@ test('the controllers take the guarded requests', function () {
         ->and($parameter($installer, 'update'))->toBe(InstallExtensionRequest::class)
         ->and($parameter($installer, 'uninstall'))->toBe(UninstallExtensionRequest::class)
         ->and($parameter(Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\ServicePurchaseController::class, 'checkout'))->toBe(PurchaseExtensionRequest::class)
+        ->and($parameter(Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\ServiceSubscriptionController::class, 'cancel'))->toBe(PurchaseExtensionRequest::class)
+        ->and($parameter(Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\ServiceSubscriptionController::class, 'resume'))->toBe(PurchaseExtensionRequest::class)
+        ->and($parameter(Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\ServiceSubscriptionController::class, 'portal'))->toBe(PurchaseExtensionRequest::class)
         ->and($parameter(Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\RegistryExtensionController::class, 'autoUpdate'))->toBe(AutoUpdatePolicyRequest::class);
 });
