@@ -1,4 +1,4 @@
-> v0.5.1 ~ "Extension permissions enforced, safe listing overviews, and upgraded instances report their versions"
+> v0.5.1 ~ "Subscriptions from the console, extension permissions enforced, safe listing overviews, and upgraded instances report their versions"
 
 ---
 ## Security
@@ -13,6 +13,14 @@
 
 ---
 ## Highlights
+
+- **Subscriptions from the console.**
+  - A listing sold as a subscription shows **Subscribe · $19/mo**, or **Try free for 14 days · then $19/mo** when it has a trial.
+  - The extension page has a monthly or yearly plan picker, with the yearly saving, the trial and the terms.
+  - After checkout the console says **Subscribed** or **Trial started**, with the plan and the renewal or first-charge date.
+  - On **Purchased**, each subscription shows its plan and when it renews, its trial ends or it ends. It offers **Cancel subscription** or **Keep subscription**, and **Manage billing** opens Stripe's customer portal.
+  - An ended subscription's licence no longer counts: the extension can't be installed, and the button offers Subscribe again.
+  - Needs Registry Service v2.3.0 with subscriptions switched on. Against any other registry, listings have no plans and nothing changes.
 
 - **CI runs and developer machines no longer register themselves on their own.** When `APP_URL` is not a public address (`localhost`, a loopback address, a name without a dot, or a name under `.test`, `.local`, `.localhost`, `.internal`, `example.com` and the like) or `APP_ENV` is `testing`, onboarding, deploys and the scheduler leave the instance unregistered. Every CI run that started a fresh stack used to add a new instance to the registry. Such an instance registers when it is asked: an admin opening Extensions, an install, or `php artisan registry:auto-register`. Local development works as before. A private network address such as `192.168.1.20` is treated as a real install.
 
@@ -35,6 +43,11 @@
 
 - Version reports need Registry Service v2.3.0. Against an older service nothing changes: the registry keeps the versions from the registration, and the bridge asks again once a day.
 - No migrations, no new settings.
+- **Subscriptions:**
+  - New routes `POST ~registry/v1/subscriptions/{subscription}/cancel`, `…/resume` and `POST ~registry/v1/billing/portal`. They pass through to the registry, and need the purchase permission, as checkout does.
+  - Listings carry `price_model`, `price_interval`, `plans`, `trial_days`, `is_subscribed` and `meta.subscription`.
+  - Checkouts send `supports: ["subscriptions"]` and the chosen `interval`. Older registries ignore them.
+- **Fleetbase Cloud:** when a subscription ends, the extension stays installed for the company. No new install or update gets a licence.
 - **Permissions:** users who aren't admins now need the registry-bridge install, uninstall or purchase permission to do those things. A role that relied on the console's buttons being visible needs the permission added.
 - **Console builds:** on a source install that never set `REGISTRY_INSTALLER_CONSOLE_BUILD`, builds are now allowed when the console path has a `package.json`. Installs of extensions without usable ready-built files rebuild the console (`pnpm build`) instead of being refused. Set `REGISTRY_INSTALLER_CONSOLE_BUILD=false` to keep the old behaviour. The Docker image's API container has no console checkout, so builds stay off there.
 - `REGISTRY_PROTECTED_PREFIXES` is removed. Nothing read it.
