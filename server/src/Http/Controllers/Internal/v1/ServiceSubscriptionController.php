@@ -6,10 +6,10 @@ use Fleetbase\Http\Controllers\Controller;
 use Fleetbase\RegistryBridge\Exceptions\RegistryException;
 use Fleetbase\RegistryBridge\Exceptions\RegistryMaintenanceException;
 use Fleetbase\RegistryBridge\Exceptions\RegistryServiceException;
+use Fleetbase\RegistryBridge\Http\Requests\PurchaseExtensionRequest;
 use Fleetbase\RegistryBridge\Support\RegistryClient;
 use Fleetbase\RegistryBridge\Support\RegistryConfig;
 use Fleetbase\RegistryBridge\Support\RegistryMaintenance;
-use Illuminate\Http\Request;
 
 /**
  * Subscriptions of the instance's organization (on the cloud: the company's), through the Registry Service: stop a
@@ -24,7 +24,7 @@ class ServiceSubscriptionController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse the subscription as it stands now
      */
-    public function cancel(string $subscription)
+    public function cancel(PurchaseExtensionRequest $request, string $subscription)
     {
         return $this->change($subscription, 'cancel');
     }
@@ -34,7 +34,7 @@ class ServiceSubscriptionController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse the subscription as it stands now
      */
-    public function resume(string $subscription)
+    public function resume(PurchaseExtensionRequest $request, string $subscription)
     {
         return $this->change($subscription, 'resume');
     }
@@ -45,7 +45,7 @@ class ServiceSubscriptionController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse `{url}`
      */
-    public function portal(Request $request)
+    public function portal(PurchaseExtensionRequest $request)
     {
         $returnUrl = trim((string) $request->input('return_url', ''));
         if ($returnUrl === '' || !preg_match('#^https?://#i', $returnUrl)) {
