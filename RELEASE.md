@@ -1,4 +1,4 @@
-> v0.5.1 ~ "Extension permissions enforced, safe listing overviews, CI runs stop registering, and upgraded instances report their versions"
+> v0.5.1 ~ "Extension permissions enforced, safe listing overviews, and upgraded instances report their versions"
 
 ---
 ## Security
