@@ -1,0 +1,19 @@
+{{#if this.isShown}}
+    <div class="rb-plan-picker" data-test-plan-picker ...attributes>
+        {{#if this.hasChoice}}
+            <div class="rb-plan-options" role="radiogroup" aria-label={{t "registry-bridge.store.plans.label"}}>
+                {{#each this.plans as |plan|}}
+                    <label class="rb-plan-option {{if plan.checked 'is-on'}}" data-test-plan={{plan.interval}}>
+                        <input type="radio" name={{this.name}} value={{plan.interval}} checked={{plan.checked}} {{on "change" (fn this.choose plan.interval)}} />
+                        <span class="rb-plan-label">{{plan.label}}</span>
+                        <span class="rb-plan-price">{{plan.price}}</span>
+                        {{#if plan.saving}}<span class="rb-plan-saving">{{plan.saving}}</span>{{/if}}
+                    </label>
+                {{/each}}
+            </div>
+        {{/if}}
+        <p class="rb-plan-note rb-muted" data-test-plan-note>
+            {{#if this.price.trialDays}}{{t "registry-bridge.store.plans.trial" days=this.price.trialDays}} {{/if}}{{t "registry-bridge.store.plans.terms"}}
+        </p>
+    </div>
+{{/if}}

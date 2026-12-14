@@ -182,7 +182,7 @@ export default class ExtensionController extends Controller {
     get removeEffect() {
         const name = this.extension?.name;
         const app = this.location?.path?.[0] ?? null;
-        const key = this.extension?.payment_required === true ? 'paid' : app ? 'in-app' : 'default';
+        const key = this.extension?.is_subscribed === true ? 'subscription' : this.extension?.payment_required === true ? 'paid' : app ? 'in-app' : 'default';
         return this.intl.t(`registry-bridge.store.library.remove.effect.${key}`, { name, app: app ?? '' });
     }
 

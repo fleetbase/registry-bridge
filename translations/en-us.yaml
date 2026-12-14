@@ -121,6 +121,7 @@ registry-bridge:
     install: Install
     unavailable: Not available here
     not-on-cloud: "Not on Cloud yet"
+    subscribed: "Subscribed"
   purchase:
     title: "Purchase {name}"
     your-organization: your registry organization
@@ -148,6 +149,12 @@ registry-bridge:
       badge: Cancelled
       title: Checkout cancelled
       body: You left the Stripe checkout before paying. Nothing was charged and nothing was licensed.
+    subscription:
+      badge: "Subscribed"
+      trial-badge: "Trial started"
+      terms: "{price}, renews {date}. Cancel any time under Purchased."
+      trial-terms: "Free until {date}, then {price}. Cancel before then and you pay nothing."
+      body: "The subscription belongs to {organization}, which this instance is registered to, and is listed under Purchased."
   installed:
     auto-update:
       label: "Auto-update policy"
@@ -275,6 +282,10 @@ registry-bridge:
         not_on_cloud: "This extension hasn't been added to Fleetbase Cloud yet."
         registration: Connect this Fleetbase to the extensions registry first.
         unauthorized: "Your role can't install extensions. Ask an admin."
+      subscribe: "Subscribe · {price}"
+      start-trial: "Try free for {days} days · then {price}"
+      per-month: "{price}/mo"
+      per-year: "{price}/yr"
     verdict:
       details: Show details
       installed: "Installed"
@@ -400,6 +411,14 @@ registry-bridge:
         renews: Renews {date}
         refunded: Refunded
         revoked: Revoked
+        monthly: "Monthly"
+        yearly: "Yearly"
+        subscription:
+          trial-ends: "{plan} · trial ends {date}"
+          renews: "{plan} · renews {date}"
+          past-due: "{plan} · payment failed"
+          ends: "{plan} · ends {date}"
+          ended: "{plan} · ended {date}"
       status:
         installed: Installed
         not-installed: Not installed
@@ -416,3 +435,31 @@ registry-bridge:
           default: "{name} stops working on your Fleetbase. Your data stays, and you can install it again any time."
           in-app: "{name} leaves {app}. Your orders, drivers and history stay, and you can install it again any time."
           paid: "{name} stops working here, but your purchase stays. Reinstall it from Purchased at no charge."
+          subscription: "{name} stops working here, but the subscription keeps running and renewing. Cancel it under Purchased."
+      subscription-cancel: "Cancel subscription"
+      subscription-resume: "Keep subscription"
+      subscription-note:
+        past_due: "Stripe could not charge the card. Update it in Manage billing before the retries run out, or the subscription ends."
+        ending: "Set to end with this period. Keep it to go on renewing."
+        ended: "This subscription has ended. Subscribe again to install or keep using it."
+    plans:
+      label: "Billing plan"
+      month: "Monthly"
+      year: "Yearly"
+      saving: "Save {percent}%"
+      trial: "{days}-day free trial, no charge until it ends."
+      terms: "Covers up to 5 Fleetbase instances. Cancel any time; it runs to the end of the paid period."
+  subscriptions:
+    cancel:
+      title: "Cancel {name}?"
+      body: "{name} keeps working until {date}, then stops renewing and its licence ends. You can keep it until then."
+      body-undated: "{name} keeps working until the end of the paid period, then stops renewing and its licence ends."
+      accept: "Cancel subscription"
+      keep: "Keep it"
+      done: "{name} will not renew. It works until the end of the period."
+    resume:
+      done: "{name} will go on renewing."
+    failed: "The registry could not change the subscription. Try again."
+    portal-failed: "Could not open billing. Try again."
+    manage-billing: "Manage billing"
+    manage-billing-help: "Change the card, see invoices and download receipts on Stripe."

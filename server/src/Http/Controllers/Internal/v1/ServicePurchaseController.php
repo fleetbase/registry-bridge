@@ -25,7 +25,7 @@ class ServicePurchaseController extends Controller
      * `return_url` is where Stripe sends the buyer back with `handoff=<id>` appended, `cancel_url` (default:
      * the return URL) where it sends a buyer who cancels, with `cancelled=1` as well.
      *
-     * @return \Illuminate\Http\JsonResponse `{url, handoff, status, amount, currency}`; the service's refusal
+     * @return \Illuminate\Http\JsonResponse `{url, handoff, status, mode, amount, currency}`; the service's refusal
      *                                       (409 already licensed, 422 not purchasable here, 503 no Stripe) passes
      *                                       through with its message, 501 when the service has no checkout
      */
@@ -34,6 +34,8 @@ class ServicePurchaseController extends Controller
         $extension = trim((string) $request->input('extension', ''));
         $returnUrl = trim((string) $request->input('return_url', ''));
         $cancelUrl = trim((string) $request->input('cancel_url', ''));
+        // A subscription's plan: `month` or `year` (the listing's first plan when left out)
+        $interval  = trim((string) $request->input('interval', ''));
         if ($extension === '' || $returnUrl === '') {
             return response()->error('An extension and a return URL are required.', 422);
         }
@@ -47,7 +49,7 @@ class ServicePurchaseController extends Controller
         }
 
         try {
-            $checkout = ServiceCheckout::start(RegistryClient::fromConfig($config), $config, $extension, $returnUrl, $cancelUrl ?: null, $request->user()?->email);
+            $checkout = ServiceCheckout::start(RegistryClient::fromConfig($config), $config, $extension, $returnUrl, $cancelUrl ?: null, $request->user()?->email, $interval ?: null);
         } catch (RegistryServiceException $e) {
             return response()->error($e->getMessage(), static::status($e));
         } catch (RegistryException $e) {

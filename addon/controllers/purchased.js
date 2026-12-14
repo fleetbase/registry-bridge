@@ -2,6 +2,7 @@ import Controller from '@ember/controller';
 import { inject as service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { task } from 'ember-concurrency';
+import { subscriptionOf } from '../utils/extension-state';
 
 /**
  * Your extensions › Purchased (design D): the registry organization's paid
@@ -10,6 +11,7 @@ import { task } from 'ember-concurrency';
  */
 export default class PurchasedController extends Controller {
     @service registryContext;
+    @service extensionSubscriptions;
     @tracked extensions = [];
     @tracked error = null;
 
@@ -20,6 +22,11 @@ export default class PurchasedController extends Controller {
     /** Active licences not installed yet; a refunded or revoked one cannot be installed. */
     get readyToInstall() {
         return (this.extensions ?? []).filter((extension) => extension.is_installed !== true && extension.is_purchased === true).length;
+    }
+
+    /** Manage billing (Stripe's portal for the card and invoices), once the organization subscribes to something. */
+    get canManageBilling() {
+        return this.extensionSubscriptions.canManage && (this.extensions ?? []).some((extension) => subscriptionOf(extension) !== null);
     }
 
     /** The registry organization that holds the licences (not the console company), when known. */

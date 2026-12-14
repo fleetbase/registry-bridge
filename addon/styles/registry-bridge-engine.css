@@ -2360,3 +2360,83 @@ body[data-theme='dark'] .rb-banner {
 body.rb-store-open .next-sidebar {
     display: none !important;
 }
+
+/* Subscriptions: the plan picker under Subscribe, and a subscription's row in Purchased */
+.rb-plan-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    max-width: 460px;
+}
+
+.rb-plan-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.rb-plan-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--rb-line);
+    border-radius: 8px;
+    background: var(--rb-surface);
+    color: var(--rb-ink);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.rb-plan-option.is-on {
+    border-color: var(--rb-primary);
+}
+
+.rb-plan-option input {
+    margin: 0;
+}
+
+.rb-plan-label {
+    font-weight: 600;
+}
+
+.rb-plan-price {
+    color: var(--rb-muted);
+}
+
+.rb-plan-saving {
+    color: var(--rb-ok);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.rb-plan-note {
+    margin: 0;
+    font-size: 12px;
+}
+
+.rb-lib-sub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 0 0 10px 52px;
+    font-size: 12px;
+}
+
+.rb-lib-sub-actions .rb-lib-sub-note {
+    color: var(--rb-muted);
+}
+
+.rb-lib-sub-actions .rb-lib-sub-note.is-warn {
+    color: var(--rb-warn);
+}
+
+.rb-library-billing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+    font-size: 12px;
+}

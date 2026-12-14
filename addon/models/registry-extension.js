@@ -42,6 +42,13 @@ export default class RegistryExtensionModel extends Model {
     @attr('number') sale_price;
     @attr('boolean') on_sale;
     @attr('string', { defaultValue: 'USD' }) currency;
+    /** `free`, `one_time` or `subscription`; a subscription is priced by its first plan, billed every `price_interval` */
+    @attr('string') price_model;
+    @attr('string') price_interval;
+    /** a subscription's plans, `{interval, amount}` with the monthly plan first */
+    @attr('array') plans;
+    /** days of free trial before a subscription's first charge */
+    @attr('number') trial_days;
     @attr('number') installs_count;
     @attr('string') website_url;
     @attr('string') repo_url;
@@ -66,6 +73,8 @@ export default class RegistryExtensionModel extends Model {
     @attr('boolean') is_purchased;
     /** true when the organization may install the paid listing: bought, or given access (a grant) */
     @attr('boolean') is_licensed;
+    /** subscribed and not ended (`meta.subscription` has its state) */
+    @attr('boolean') is_subscribed;
     @attr('boolean') is_installed;
     @attr('boolean') is_author;
     /** false when this instance cannot install the listing; `meta.install_blocked_reason` says why */

@@ -121,6 +121,7 @@ registry-bridge:
     install: Cài đặt
     unavailable: Không khả dụng tại đây
     not-on-cloud: "Chưa có trên Cloud"
+    subscribed: "Đã đăng ký"
   purchase:
     title: "Mua {name}"
     your-organization: tổ chức của bạn trên registry
@@ -148,6 +149,12 @@ registry-bridge:
       badge: Đã hủy
       title: Đã hủy thanh toán
       body: Bạn đã rời trang thanh toán Stripe trước khi trả tiền. Không có khoản phí nào bị trừ và không có giấy phép nào được cấp.
+    subscription:
+      badge: "Đã đăng ký"
+      trial-badge: "Đã bắt đầu dùng thử"
+      terms: "{price}, gia hạn vào {date}. Hủy bất cứ lúc nào trong mục Đã mua."
+      trial-terms: "Miễn phí đến {date}, sau đó {price}. Hủy trước ngày đó thì bạn không phải trả gì."
+      body: "Gói đăng ký thuộc về {organization}, nơi phiên bản này đã đăng ký, và hiển thị trong mục Đã mua."
   installed:
     auto-update:
       label: "Chính sách tự động cập nhật"
@@ -275,6 +282,10 @@ registry-bridge:
         not_on_cloud: "Tiện ích này chưa được thêm vào Fleetbase Cloud."
         registration: Hãy kết nối Fleetbase này với kho tiện ích trước.
         unauthorized: Vai trò của bạn không thể cài tiện ích. Hãy hỏi quản trị viên.
+      subscribe: "Đăng ký · {price}"
+      start-trial: "Dùng thử miễn phí {days} ngày · sau đó {price}"
+      per-month: "{price}/tháng"
+      per-year: "{price}/năm"
     verdict:
       details: Xem chi tiết
       installed: "Đã cài"
@@ -400,6 +411,14 @@ registry-bridge:
         renews: Gia hạn {date}
         refunded: Đã hoàn tiền
         revoked: Đã thu hồi
+        monthly: "Hằng tháng"
+        yearly: "Hằng năm"
+        subscription:
+          trial-ends: "{plan} · hết dùng thử {date}"
+          renews: "{plan} · gia hạn {date}"
+          past-due: "{plan} · thanh toán thất bại"
+          ends: "{plan} · kết thúc {date}"
+          ended: "{plan} · đã kết thúc {date}"
       status:
         installed: Đã cài
         not-installed: Chưa cài
@@ -416,3 +435,31 @@ registry-bridge:
           default: "{name} sẽ ngừng hoạt động trên Fleetbase của bạn. Dữ liệu vẫn được giữ, và bạn có thể cài lại bất cứ lúc nào."
           in-app: "{name} sẽ rời khỏi {app}. Đơn hàng, tài xế và lịch sử vẫn được giữ, và bạn có thể cài lại bất cứ lúc nào."
           paid: "{name} sẽ ngừng hoạt động ở đây, nhưng giao dịch mua vẫn còn. Cài lại từ mục Đã mua miễn phí."
+          subscription: "{name} sẽ ngừng hoạt động ở đây, nhưng gói đăng ký vẫn tiếp tục và gia hạn. Hủy trong mục Đã mua."
+      subscription-cancel: "Hủy đăng ký"
+      subscription-resume: "Giữ đăng ký"
+      subscription-note:
+        past_due: "Stripe không thể trừ tiền từ thẻ. Hãy cập nhật thẻ trong Quản lý thanh toán trước khi hết lượt thử lại, nếu không gói đăng ký sẽ kết thúc."
+        ending: "Sẽ kết thúc cùng kỳ này. Giữ lại để tiếp tục gia hạn."
+        ended: "Gói đăng ký này đã kết thúc. Đăng ký lại để cài đặt hoặc tiếp tục sử dụng."
+    plans:
+      label: "Gói thanh toán"
+      month: "Hằng tháng"
+      year: "Hằng năm"
+      saving: "Tiết kiệm {percent}%"
+      trial: "Dùng thử miễn phí {days} ngày, không tính phí cho đến khi kết thúc."
+      terms: "Áp dụng cho tối đa 5 phiên bản Fleetbase. Hủy bất cứ lúc nào; gói vẫn chạy đến hết kỳ đã thanh toán."
+  subscriptions:
+    cancel:
+      title: "Hủy {name}?"
+      body: "{name} vẫn hoạt động đến {date}, sau đó ngừng gia hạn và giấy phép kết thúc. Bạn có thể dùng đến lúc đó."
+      body-undated: "{name} vẫn hoạt động đến hết kỳ đã thanh toán, sau đó ngừng gia hạn và giấy phép kết thúc."
+      accept: "Hủy đăng ký"
+      keep: "Giữ lại"
+      done: "{name} sẽ không gia hạn. Tiện ích vẫn hoạt động đến hết kỳ."
+    resume:
+      done: "{name} sẽ tiếp tục gia hạn."
+    failed: "Registry không thể thay đổi gói đăng ký. Hãy thử lại."
+    portal-failed: "Không thể mở trang thanh toán. Hãy thử lại."
+    manage-billing: "Quản lý thanh toán"
+    manage-billing-help: "Đổi thẻ, xem hóa đơn và tải biên lai trên Stripe."
