@@ -171,7 +171,7 @@ registry-bridge:
         url-help: Base URL of the Fleetbase Registry Service. Explore, installs, updates and purchases all go through it.
       registration:
         title: Instance registration
-        help: Instances are registered with a one-time code (valid for 15 minutes) from an owner or admin of your registry organization.
+        help: "A self-hosted Fleetbase registers itself with the registry, without a code. To register it with your registry organization instead, use a one-time code (valid for 15 minutes) from an owner or admin of that organization."
         registered: Registered
         instance: Instance
         organization: Organization

@@ -40,7 +40,7 @@ Registry Bridge ships as two packages:
 | `@fleetbase/registry-bridge-engine` | Ember Engine that provides the Extensions screens in the console. |
 | `fleetbase/registry-bridge` | Laravel package with the bridge API, the extension installer and the `registry:*` artisan commands. |
 
-It is included with Fleetbase Cloud and with self-hosted Fleetbase. Version 0.3 of the bridge, which this README describes, ships with Fleetbase v0.9.0 and later. Publishing, review and payouts are not part of the bridge: they live on the Registry Service's website, which the console links to as the publisher portal.
+It is included with Fleetbase Cloud and with self-hosted Fleetbase. This README describes version 0.5 of the bridge, which Fleetbase v0.9.5 ships; the Extensions module in this form first shipped with Fleetbase v0.9.0 (bridge 0.3). Publishing, review and payouts are not part of the bridge: they live on the Registry Service's website, which the console links to as the publisher portal.
 
 ## Features
 
@@ -201,6 +201,7 @@ Settings live in [`server/config/registry-bridge.php`](server/config/registry-br
 | `REGISTRY_SERVICE_CHECKOUT` | `auto` | `auto` turns purchases on for a registered instance unless the service has no checkout. Or `true`, `false`. |
 | `REGISTRY_SETTINGS_CACHE_TTL` | `30` | Seconds the stored registry settings stay cached between requests. `0` reads the table on every request. |
 | `REGISTRY_MAINTENANCE` | `false` | Refuses checkout, install, update and uninstall, and shows a banner. `registry:maintenance on` does the same at runtime. |
+| `REGISTRY_MAINTENANCE_MESSAGE` | a message about the move to the new registry | The message the refusals and the banner show while the freeze is on. |
 
 Stored settings are read per request through a short cache that is cleared whenever one of them changes. A registration made in another process therefore reaches every web and queue worker without `octane:reload` or `queue:restart`.
 
@@ -217,6 +218,17 @@ Stored settings are read per request through a short cache that is cleared whene
 | `REGISTRY_INSTALLER_TIMEOUT` | `7200` | Seconds a job may run. |
 | `REGISTRY_INSTALLER_REQUIRE_CHECKSUMS` | `false` | Refuse a release that has no checksums. |
 | `REGISTRY_PREINSTALLED_EXTENSIONS` | `false` | For images that ship every extension already installed (Fleetbase Cloud). An install only changes the install record: nothing is queued and no code is downloaded. An extension the image does not carry is listed as not available. See [Images that ship their extensions](#images-that-ship-their-extensions). |
+| `REGISTRY_INSTALLER_API_PATH` | the API's base path | The API checkout the installer runs Composer and artisan in. |
+| `REGISTRY_INSTALLER_CONSOLE_PATH` | `CONSOLE_PATH` (`/fleetbase/console`) | The console the installer adds engines to and rebuilds, and where it looks for `dist/host-modules.json` and `dist/extensions.json`. |
+| `REGISTRY_INSTALLER_WORK_PATH` | `storage/app/registry-installer` | Scratch space for each job: downloads, unpacked releases and the snapshot a failed job is rolled back from. |
+| `REGISTRY_INSTALLER_BUILD_ENV` | `APP_ENV` | The `--environment` of the console build (`pnpm build`). |
+| `REGISTRY_INSTALLER_BATCH_ARTISAN` | `true` | Run package discovery, the cache commands and the Octane reload in one artisan process (`registry:installer-refresh`) instead of one per command. |
+| `REGISTRY_INSTALLER_LOCK_SECONDS` | `10800` | How long the instance-wide installer lock lasts, so a crashed worker cannot hold it for ever. Keep it above `REGISTRY_INSTALLER_TIMEOUT`. |
+| `REGISTRY_INSTALLER_STALE_AFTER` | `1800` | Seconds without a heartbeat after which a running job is taken to belong to a worker that died: the next delivery rolls its snapshot back instead of leaving it alone. |
+| `REGISTRY_COMPOSER_BINARY` | `composer` | The Composer the installer runs. |
+| `REGISTRY_PNPM_BINARY` | `pnpm` | The pnpm the installer runs for console engines and builds. |
+| `REGISTRY_PHP_BINARY` | `php` | The PHP the installer runs artisan with. |
+| `REGISTRY_NODE_BINARY` | `node` | The Node.js that runs ember-core's engine compatibility script. |
 
 Composer and pnpm get the instance's credentials through the process environment only. No `auth.json` or `.npmrc` holding a token is written.
 
@@ -231,6 +243,9 @@ A release can carry its console engine prebuilt. The installer checks it against
 | `REGISTRY_RUNTIME_ENGINES_PATH` | `storage/app/registry-runtime-engines` | Where engines are unpacked, one folder per package. Keep it on a volume. |
 | `REGISTRY_HOST_MODULES_PATH` | `<console>/dist/host-modules.json` | The console's `host-modules.json`: a path, or a URL where the console serves it. Production console builds write it; `FLEETBASE_HOST_MODULES=1` makes `ember serve` write it too. The API also reads `extensions.json` from the same folder or URL base: see below. |
 | `REGISTRY_ENGINE_COMPAT_POLICY` | `minor` | How closely a prebuilt engine must match the console's host modules: `exact`, `minor` or `major`. |
+| `REGISTRY_ENGINE_COMPAT_DRIVER` | `auto` | How that check runs: `node` (ember-core's `check-engine-compat` script), `php` (the bridge's port of it), or `auto`: the script when Node.js and the script exist, else the port. |
+| `REGISTRY_ENGINE_COMPAT_SCRIPT` | `<console>/node_modules/@fleetbase/ember-core/bin/check-engine-compat.js` | The script the `node` driver runs. |
+| `REGISTRY_RUNTIME_ENGINES_MANIFEST` | `<engines path>/runtime-engines.json` | The manifest of installed runtime engines that the console reads at boot from `~registry/v1/engines/runtime`. |
 | `REGISTRY_RUNTIME_ENGINES_CONFIG` | none | Settings this instance gives its runtime engines: a JSON object keyed by engine package. See [Settings for a runtime engine](#settings-for-a-runtime-engine). |
 
 A listing can need other extensions (`compat.extensions`, such as Fleet-Ops 0.6 or later). To check that, the API has to know which engines the console loads and in which versions. `host-modules.json` does not say: its `versions` are the console's shared modules (`@fleetbase/ember-ui`, `@fleetbase/ember-core`, `ember-source` and the like). The list is in `extensions.json`, which every console build writes next to it (`[{name, version, route}]`), so the API reads `extensions.json` from where `host-modules.json` is: the same folder, or the same URL base (`http://console:4200/extensions.json` in the stock Docker setup), fetched and kept for 5 minutes like `host-modules.json`. With the console's files on the same host, its `package.json` also names the engines, without versions. When the API can read neither, it does not know the console's engines and holds no `compat.extensions` requirement against the instance; it never treats an engine it could not look up as missing.
@@ -276,7 +291,7 @@ REGISTRY_RUNTIME_ENGINES_CONFIG='{"@acme/widgets-engine": {"analytics": {"key": 
 | `REGISTRY_AUTO_UPDATE` | `true` | Schedule `registry:auto-update`. |
 | `REGISTRY_AUTO_UPDATE_SCHEDULE` | `17 * * * *` | The cron expression it runs on. |
 
-Each install has a policy, set on the Installed screen:
+Each install has a policy. It is set on the Updates screen, on the row of an extension with an update waiting, or through the API with `POST ~registry/v1/registry-extensions/{id}/auto-update` and `{"policy": "none" | "patch" | "minor"}`:
 
 | Policy | Updates to |
 | --- | --- |
@@ -399,7 +414,6 @@ pnpm test:ember
 ## Documentation
 
 - [Extension development](https://www.fleetbase.io/docs/extension-development)
-- [Extending Fleetbase](https://www.fleetbase.io/docs/extending-fleetbase)
 - [Fleetbase CLI](https://www.fleetbase.io/docs/cli)
 - [Registry Service](https://github.com/fleetbase/registry), for the catalog, publishing and the instance API
 - [Fleetbase docs](https://www.fleetbase.io/docs)
