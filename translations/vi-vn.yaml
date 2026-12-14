@@ -222,9 +222,12 @@ registry-bridge:
     details: Chi tiết kỹ thuật
     requires: "Cần bảng điều khiển {console} và core API {api}"
     current: "Phiên bản này đang chạy bảng điều khiển {console} và core API {api}"
+    requires-extension: "Cần {name} {range}; phiên bản này có {installed}"
+    requires-extension-missing: "Cần {name} {range}; chưa được cài đặt tại đây"
     verdicts:
       ready: Sẵn sàng cài đặt
       needs_update: Cần cập nhật Fleetbase trước
+      needs_extension_update: "Cần cập nhật {name} trước"
       unavailable: "Không khả dụng tại đây"
       not_on_cloud: "Chưa có trên Fleetbase Cloud"
     reasons:
@@ -233,6 +236,9 @@ registry-bridge:
       console_too_old: Tiện ích này cần phiên bản bảng điều khiển Fleetbase mới hơn. Hãy nhờ quản trị viên cập nhật Fleetbase rồi cài đặt.
       core_too_new: Tiện ích này chưa được cập nhật cho phiên bản Fleetbase của bạn.
       console_too_new: Tiện ích này chưa được cập nhật cho phiên bản bảng điều khiển Fleetbase của bạn.
+      missing_extension: "Tiện ích này cần {name} ({range}), chưa được cài đặt trên Fleetbase này. Hãy cài đặt nó trước."
+      extension_too_new: "Tiện ích này hoạt động với {name} {range}, còn Fleetbase này có {installed}. Tiện ích chưa được cập nhật cho phiên bản đó."
+      extension_too_old: "Tiện ích này cần {name} {range}, còn Fleetbase này có {installed}. Hãy nhờ quản trị viên cập nhật {name} rồi cài đặt."
       hosting-cloud: Tiện ích này chỉ có trên Fleetbase Cloud.
       hosting-self-hosted: Tiện ích này chỉ dành cho Fleetbase tự lưu trữ.
       no_release: Tiện ích này chưa có phiên bản nào để cài đặt.
@@ -276,6 +282,7 @@ registry-bridge:
       inline:
         ready: Hoạt động với Fleetbase của bạn
         needs_update: Cần cập nhật Fleetbase
+        needs_extension_update: "Cần cập nhật {name}"
         unavailable: "Không khả dụng tại đây"
         not_on_cloud: "Chưa có trên Fleetbase Cloud"
       short:

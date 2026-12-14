@@ -25,7 +25,30 @@ export const REASONS = [
     'needs_console_build',
     'not_on_cloud',
     'not_shipped',
+    'missing_extension',
+    'extension_too_new',
+    'extension_too_old',
 ];
+
+/** Reasons about another extension the release needs (`compat.extensions`), and the entries each one names. */
+const EXTENSION_REASONS = {
+    missing_extension: (compatibility) => compatibility.missing ?? [],
+    extension_too_new: (compatibility) => (compatibility.mismatched ?? []).filter((extension) => extension.fit === 'newer'),
+    extension_too_old: (compatibility) => (compatibility.mismatched ?? []).filter((extension) => extension.fit === 'older'),
+};
+
+/**
+ * The extensions a reason is about, as sentence parameters: their names, the ranges the release needs and the
+ * versions installed here, each joined with commas.
+ *
+ * @return {{ name: String, range: String, installed: String, count: Number }}
+ */
+export function extensionParams(compatibility = {}, reason) {
+    const entries = (EXTENSION_REASONS[reason]?.(compatibility) ?? []).filter((entry) => entry && typeof entry === 'object');
+    const join = (key, fallback) => entries.map((entry) => entry[key] || fallback).join(', ');
+
+    return { name: join('name', '?'), range: join('range', '*'), installed: join('installed', '?'), count: entries.length };
+}
 
 /**
  * "Can I install this?" for an extension, in plain words first: a verdict
@@ -57,6 +80,14 @@ export default function compatibilityVerdict(intl, extension) {
     if (current.console || current.api) {
         technical.push(t('current', { console: current.console ?? '?', api: current.api ?? '?' }));
     }
+    // The extensions the release builds on, with what this instance has of each
+    for (const extension of Array.isArray(requires.extensions) ? requires.extensions : []) {
+        if (extension && typeof extension === 'object' && extension.package) {
+            const name = extension.name || extension.package;
+            const range = extension.range || '*';
+            technical.push(extension.fit === 'missing' ? t('requires-extension-missing', { name, range }) : t('requires-extension', { name, range, installed: extension.installed || '?' }));
+        }
+    }
 
     const verdict = compatibility?.verdict;
     if (!VERDICTS[verdict]) {
@@ -68,12 +99,22 @@ export default function compatibilityVerdict(intl, extension) {
         // Which kind of instance the extension is for: Fleetbase Cloud or self-hosted.
         reason = get(extension, 'meta.hosting') === 'cloud' ? 'hosting-cloud' : 'hosting-self-hosted';
     }
+    const params = EXTENSION_REASONS[reason] ? extensionParams(compatibility, reason) : {};
+    if (EXTENSION_REASONS[reason] && params.count === 0) {
+        // An older API named no extension: fall back to the verdict's own sentence
+        reason = `default-${verdict}`;
+    }
+
+    // Fleetbase Cloud has not added it yet, or another extension needs the update: say that rather than the general label
+    let label = t(`verdicts.${reason === 'not_on_cloud' ? 'not_on_cloud' : verdict}`);
+    if (reason === 'extension_too_old') {
+        label = t('verdicts.needs_extension_update', params);
+    }
 
     return {
         verdict,
-        // Fleetbase Cloud has not added it yet: say that rather than the general "not available"
-        label: t(`verdicts.${reason === 'not_on_cloud' ? 'not_on_cloud' : verdict}`),
-        reason: t(`reasons.${reason}`),
+        label,
+        reason: t(`reasons.${reason}`, params),
         ...VERDICTS[verdict],
         technical,
     };
