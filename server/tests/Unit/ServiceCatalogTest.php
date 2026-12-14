@@ -62,7 +62,7 @@ test('every recorded listing maps with the keys the console reads', function () 
         'id', 'public_id', 'name', 'subtitle', 'icon_url', 'slug', 'status', 'tags', 'payment_required', 'price', 'sale_price',
         'on_sale', 'currency', 'category', 'category_name', 'publisher_name', 'current_bundle_version', 'is_installed',
         'is_purchased', 'is_author', 'is_installable', 'installed_version', 'latest_version', 'update_available', 'source', 'meta',
-        'core_extension', 'installs_count', 'updated_at',
+        'is_licensed', 'installs_count', 'updated_at',
     ];
 
     foreach (RegistryServiceFake::body('catalog-extensions')['data'] as $listing) {
@@ -334,12 +334,50 @@ test('a paid licence held by the organization marks the extension purchased', fu
 test('a paid extension without a licence is listed but not installable', function () {
     $state             = ServiceCatalog::buildState(RegistryServiceFake::body('instances-me'), [], [], true);
     $state['licences'] = [];
+    $state['access']   = [];
     $mapped            = ServiceCatalog::transform(serviceListing('registry-demo-pro'), $state);
 
     expect($mapped['is_purchased'])->toBeFalse()
+        ->and($mapped['is_licensed'])->toBeFalse()
         ->and($mapped['payment_required'])->toBeTrue()
         ->and($mapped['is_installable'])->toBeFalse()
         ->and($mapped['meta']['install_blocked_reason'])->toContain('does not hold a licence');
+});
+
+test('an organization granted access to a paid listing may install it without buying it', function () {
+    $listing = serviceListing('registry-demo-pro');
+    $me      = ['licences' => [['extension' => ['id' => $listing['id']], 'kind' => 'grant', 'status' => 'active']]];
+    $mapped  = ServiceCatalog::transform($listing, ServiceCatalog::buildState($me, [], [], true, checkout: true));
+
+    expect($mapped['is_purchased'])->toBeFalse()
+        ->and($mapped['is_licensed'])->toBeTrue()
+        ->and($mapped['is_installable'])->toBeTrue()
+        ->and($mapped['meta']['install_blocked_code'])->toBeNull()
+        ->and($mapped['meta']['purchase_available'])->toBeFalse();
+
+    // The same on a private listing
+    $mapped = ServiceCatalog::transform(['visibility' => 'private'] + $listing, ServiceCatalog::buildState($me, [], [], true, checkout: true));
+    expect($mapped['is_installable'])->toBeTrue();
+});
+
+test('a free licence counts on a public paid listing but not on a private one, and only while active', function () {
+    $listing = serviceListing('registry-demo-pro');
+    $state   = fn (string $kind, string $status) => ServiceCatalog::buildState(['licences' => [['extension' => ['id' => $listing['id']], 'kind' => $kind, 'status' => $status]]], [], [], true, checkout: true);
+
+    expect(ServiceCatalog::transform($listing, $state('free', 'active'))['is_installable'])->toBeTrue()
+        ->and(ServiceCatalog::transform(['visibility' => 'private'] + $listing, $state('free', 'active')))->toMatchArray(['is_licensed' => false, 'is_installable' => false])
+        ->and(ServiceCatalog::transform($listing, $state('grant', 'revoked')))->toMatchArray(['is_licensed' => false, 'is_installable' => false])
+        ->and(ServiceCatalog::transform($listing, $state('grant', 'revoked'))['meta']['install_blocked_code'])->toBe('licence_required');
+});
+
+test('hasAccess follows the Registry Service rule', function () {
+    expect(ServiceCatalog::hasAccess([]))->toBeFalse()
+        ->and(ServiceCatalog::hasAccess(['']))->toBeFalse()
+        ->and(ServiceCatalog::hasAccess(['grant']))->toBeTrue()
+        ->and(ServiceCatalog::hasAccess(['paid'], true))->toBeTrue()
+        ->and(ServiceCatalog::hasAccess(['grant'], true))->toBeTrue()
+        ->and(ServiceCatalog::hasAccess(['free']))->toBeTrue()
+        ->and(ServiceCatalog::hasAccess(['free'], true))->toBeFalse();
 });
 
 test('an unregistered instance can browse but not install', function () {

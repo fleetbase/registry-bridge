@@ -107,6 +107,7 @@ registry-bridge:
   card:
     free: Безкоштовно
     purchased: Придбано
+    licensed: Ліцензовано
     on-sale: Знижка
     installed: Встановлено
     installed-version: "Встановлено v{version}"
@@ -159,7 +160,6 @@ registry-bridge:
     status:
       up-to-date: Актуальне
       update-available: Є оновлення
-      core: Базова служба
   purchased:
     status:
       installed: "Встановлено v{version}"

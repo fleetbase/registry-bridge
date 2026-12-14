@@ -22,6 +22,7 @@ use Illuminate\Support\Arr;
  *
  * - `is_installed` and `update_available` from `GET /v1/instances/me/updates` (plus local install records),
  * - `is_purchased` from the organization's paid licences in `GET /v1/instances/me`,
+ * - `is_licensed` from any licence there that lets it install a paid listing (bought, or an access grant),
  * - `current_bundle_version` from the listing's latest release.
  *
  * Everything here except `query()` and the client-backed helpers is pure, so it can be tested with recorded
@@ -646,7 +647,7 @@ class ServiceCatalog
      * @param array<int, string>   $localPackages
      * @param bool                 $checkout      whether paid listings can be bought through the service checkout
      *
-     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
+     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, access: array<string, list<string>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
      */
     public static function buildState(array $me = [], array $updates = [], array $localPackages = [], bool $registered = false, string $kind = RegistryConfig::KIND_SELF_HOSTED, bool $checkout = false): array
     {
@@ -659,10 +660,16 @@ class ServiceCatalog
         }
 
         $licences = [];
+        $access   = [];
         foreach ((array) ($me['licences'] ?? []) as $licence) {
             $id = is_array($licence) ? static::str(Arr::get($licence, 'extension.id')) : '';
             if ($id === '' || !is_array($licence)) {
                 continue;
+            }
+
+            // The kinds of the active licences, which decide whether a paid listing may be installed (see hasAccess())
+            if (($licence['status'] ?? null) === 'active') {
+                $access[$id][] = static::str($licence['kind'] ?? '');
             }
 
             // Prefer an active paid licence, then a revoked paid one (kept for its state and receipt), then any other
@@ -678,6 +685,7 @@ class ServiceCatalog
             'receipts'       => [],
             'installed'      => $installed,
             'licences'       => $licences,
+            'access'         => $access,
             'local_packages' => array_values(array_filter($localPackages, fn ($name) => is_string($name) && $name !== '')),
             'local_ids'      => [],
             'error'          => null,
@@ -734,6 +742,8 @@ class ServiceCatalog
             || count(array_intersect($names, $local)) > 0;
         $isInstalled = $update !== null || $isLocal;
         $isPurchased = $licence !== null && static::isPaidLicence($licence);
+        // A grant (or, on a public listing, any active licence) lets the organization install a paid listing it never bought
+        $isLicensed  = $isPurchased || static::hasAccess((array) (static::arr($state['access'] ?? null)[$id] ?? []), static::str(Arr::get($listing, 'visibility')) === 'private');
 
         $installedVersion = $update ? static::str(Arr::get($update, 'installed.version')) : '';
         $updateVersion    = $update ? static::str(Arr::get($update, 'latest.version')) : '';
@@ -750,7 +760,7 @@ class ServiceCatalog
         }
 
         $checkout      = (bool) ($state['checkout'] ?? false);
-        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
+        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
         if (($state['preinstalled'] ?? false) === true) {
             // A preinstalled image never downloads or builds anything, so a console rebuild is not the question:
             // the extension can be switched on if the image carries it, and not at all if it does not. That comes
@@ -795,7 +805,6 @@ class ServiceCatalog
             'sale_price'               => isset($price['sale_amount']) ? static::int($price['sale_amount']) : null,
             'on_sale'                  => (bool) ($price['on_sale'] ?? false),
             'currency'                 => static::str($price['currency'] ?? '') ?: 'USD',
-            'core_extension'           => false,
             'installs_count'           => static::int(Arr::get($listing, 'installs_count', 0)),
             'category_name'            => $category['name'] ?? null,
             'publisher_name'           => Arr::get($listing, 'publisher.name'),
@@ -806,6 +815,7 @@ class ServiceCatalog
             'versions'                 => array_values((array) Arr::get($listing, 'versions', [])),
             'is_installed'             => $isInstalled,
             'is_purchased'             => $isPurchased,
+            'is_licensed'              => $isLicensed,
             'is_author'                => false,
             'is_installable'           => $blockedReason === null,
             'installed_version'        => $installedVersion ?: null,
@@ -1078,9 +1088,9 @@ class ServiceCatalog
      *
      * @param array<int, string> $packageNames
      */
-    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false): ?string
+    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false): ?string
     {
-        return static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $packageNames, $version, $checkout)['reason'] ?? null;
+        return static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $packageNames, $version, $checkout)['reason'] ?? null;
     }
 
     /**
@@ -1094,7 +1104,7 @@ class ServiceCatalog
      *
      * @return array{code: string, reason: string}|null
      */
-    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
+    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
     {
         if (!$registered) {
             return ['code' => 'not_registered', 'reason' => 'Register this instance with the registry service to install extensions.'];
@@ -1106,11 +1116,11 @@ class ServiceCatalog
                 : 'This extension is only available on self-hosted instances.'];
         }
 
-        if ($isPaid && !$isPurchased && !$linked) {
+        if ($isPaid && !$isLicensed && !$linked) {
             return ['code' => 'licence_required', 'reason' => static::OWNER_UNCONFIRMED_REASON];
         }
 
-        if ($isPaid && !$isPurchased) {
+        if ($isPaid && !$isLicensed) {
             return ['code' => 'licence_required', 'reason' => $checkout
                 ? 'Purchase a licence for your organization to install this extension.'
                 : 'Your organization does not hold a licence for this extension. Purchasing through the registry service is not available yet.'];
@@ -1129,6 +1139,24 @@ class ServiceCatalog
     public static function isPaidLicence(array $licence): bool
     {
         return static::isPaidKind($licence) && ($licence['status'] ?? null) === 'active';
+    }
+
+    /**
+     * Whether active licences of these kinds let the organization install a paid listing, as the Registry Service
+     * decides it: a paid licence or an access grant always, and on a public listing any active licence (a free one
+     * taken while the listing was free keeps working). The service has the last word: a grant limited to other
+     * instances still lets the service refuse the install.
+     *
+     * @param array<mixed> $kinds the `kind` of each active licence
+     */
+    public static function hasAccess(array $kinds, bool $private = false): bool
+    {
+        $kinds = array_values(array_filter($kinds, fn ($kind) => is_string($kind) && $kind !== ''));
+        if ($kinds === []) {
+            return false;
+        }
+
+        return !$private || array_intersect($kinds, ['paid', 'grant']) !== [];
     }
 
     /**

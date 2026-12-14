@@ -63,8 +63,9 @@ export default class RegistryExtensionModel extends Model {
     @attr('object') auto_update_last;
     /** `hosting`, `compat`, `package_names`, `publisher`, `licence`, `install_blocked_code`, `install_blocked_reason`, `purchase_available`, … */
     @attr('object') meta;
-    @attr('boolean') core_extension;
     @attr('boolean') is_purchased;
+    /** true when the organization may install the paid listing: bought, or given access (a grant) */
+    @attr('boolean') is_licensed;
     @attr('boolean') is_installed;
     @attr('boolean') is_author;
     /** false when this instance cannot install the listing; `meta.install_blocked_reason` says why */
