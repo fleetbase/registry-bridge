@@ -1,0 +1,17 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/v1/instances/register/auto"
+    },
+    "status": 422,
+    "body": {
+        "errors": [
+            "The owner.email field must be a valid email address."
+        ],
+        "fields": {
+            "owner.email": [
+                "The owner.email field must be a valid email address."
+            ]
+        }
+    }
+}

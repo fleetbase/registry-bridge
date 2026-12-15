@@ -1,5 +1,6 @@
 <?php
 
+use Fleetbase\RegistryBridge\Http\Controllers\Internal\v1\RuntimeEngineController;
 use Fleetbase\RegistryBridge\Support\Installer\Artifact;
 use Fleetbase\RegistryBridge\Support\Installer\ArtifactDownloader;
 use Fleetbase\RegistryBridge\Support\Installer\Checksum;
@@ -12,8 +13,11 @@ use Fleetbase\RegistryBridge\Support\Installer\OutputProgress;
 use Fleetbase\RegistryBridge\Support\Installer\PhpEngineCompat;
 use Fleetbase\RegistryBridge\Support\Installer\ProcessResult;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineSettings;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\FakeProcessRunner;
 use Fleetbase\RegistryBridge\Tests\Installer\Fakes\InstallerSandbox;
+use Illuminate\Config\Repository as Config;
+use Illuminate\Container\Container;
 
 beforeEach(function () {
     $this->sandbox = new InstallerSandbox();
@@ -183,6 +187,59 @@ test('served by the API, each engine points at its files under the API with its 
         ->and($manifest->servedFile($root, '@fleetbase/pallet-engine/0.0.2'))->toBeNull('no file');
 });
 
+test('this instance\'s settings are merged over the config an engine was built with', function () {
+    $manifest = new RuntimeEngineManifest($this->sandbox->root . '/runtime/runtime-engines.json');
+    $built    = ['modulePrefix' => '@acme/widgets-engine', 'analytics' => ['enabled' => true, 'key' => null, 'host' => 'https://a.test'], 'prices' => ['annual' => null, 'monthly' => null], 'locales' => ['en', 'fr']];
+    $manifest->put(['name' => '@acme/widgets-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js', 'config' => $built]]);
+    $manifest->put(['name' => '@acme/other-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js', 'config' => ['modulePrefix' => '@acme/other-engine']]]);
+    $manifest->put(['name' => 'plain-engine', 'version' => '1.0.0', 'runtime' => ['routes' => 'routes.js']]);
+
+    // As the environment variable gives it: one JSON object keyed by engine package.
+    $settings = RuntimeEngineSettings::from((string) json_encode([
+        '@acme/widgets-engine' => ['analytics' => ['key' => 'pk_123', 'enabled' => false], 'prices' => ['annual' => 'price_1'], 'locales' => ['de'], 'support' => ['chat' => 'app_1']],
+        'plain-engine'         => ['feature' => true],
+        '@acme/not-installed'  => ['x' => 1],
+    ]));
+    expect($settings->error)->toBeNull()
+        ->and($settings->engines())->toBe(['@acme/widgets-engine', 'plain-engine', '@acme/not-installed']);
+
+    $engines = array_column($manifest->toResponse('http://api.test/files', true, $settings)['engines'], null, 'name');
+    expect($engines['@acme/widgets-engine']['config'])->toBe([
+        'modulePrefix' => '@acme/widgets-engine',
+        'analytics'    => ['enabled' => false, 'key' => 'pk_123', 'host' => 'https://a.test'],
+        'prices'       => ['annual' => 'price_1', 'monthly' => null],
+        'locales'      => ['de'],
+        'support'      => ['chat' => 'app_1'],
+    ], 'objects merge key by key, a list replaces')
+        ->and($engines['@acme/widgets-engine'])->toMatchArray(['scope' => 'organization', 'baseUrl' => 'http://api.test/files/@acme/widgets-engine/1.0.0/'])
+        ->and($engines['@acme/other-engine']['config'])->toBe(['modulePrefix' => '@acme/other-engine'], 'an engine with no settings is served as built')
+        ->and($engines['plain-engine']['config'])->toBe(['feature' => true], 'an engine built without a config gets one')
+        ->and(array_keys($engines))->toBe(['@acme/other-engine', '@acme/widgets-engine', 'plain-engine'], 'settings add no engine')
+        ->and($manifest->get('@acme/widgets-engine')['config'])->toBe($built, 'the stored entry is unchanged')
+        ->and($manifest->toResponse()['engines'][1]['config'])->toBe($built, 'and nothing changes without settings');
+});
+
+test('runtime engine settings are read from an array or JSON, and a bad value is reported, not served', function () {
+    expect(RuntimeEngineSettings::from(null)->isEmpty())->toBeTrue()
+        ->and(RuntimeEngineSettings::from('')->error)->toBeNull()
+        ->and(RuntimeEngineSettings::from(['@acme/widgets-engine' => ['a' => ['b' => 1]]])->apply(['name' => '@acme/widgets-engine', 'config' => ['a' => ['c' => 2]]])['config'])->toBe(['a' => ['c' => 2, 'b' => 1]]);
+
+    $notJson = RuntimeEngineSettings::from('{"@acme/widgets-engine": ');
+    expect($notJson->isEmpty())->toBeTrue()
+        ->and($notJson->error)->toContain('not valid JSON');
+
+    expect(RuntimeEngineSettings::from('"a string"')->error)->toContain('JSON object keyed by engine package')
+        ->and(RuntimeEngineSettings::from('[{"analytics": {}}]')->error)->toContain('JSON object keyed by engine package');
+
+    // Entries that are not an engine with an object of settings are left out and named; the rest still apply.
+    $mixed = RuntimeEngineSettings::from('{"@acme/widgets-engine": {"a": 1}, "Not A Package": {"a": 1}, "@acme/other-engine": "x", "plain-engine": [1, 2]}');
+    expect($mixed->engines())->toBe(['@acme/widgets-engine'])
+        ->and($mixed->error)->toContain('Not A Package, @acme/other-engine, plain-engine');
+
+    // A scalar replaces an object and an object replaces a scalar; null is a value.
+    expect(RuntimeEngineSettings::merge(['a' => ['b' => 1], 'c' => 'x', 'd' => 1], ['a' => 'off', 'c' => ['y' => 1], 'd' => null]))->toBe(['a' => 'off', 'c' => ['y' => 1], 'd' => null]);
+});
+
 test('without a runtime engines base URL the API serves the engines; with one the console does', function () {
     $served = InstallerConfig::fromArray(['console_path' => '/c', 'runtime_engines' => ['path' => '/data/runtime']]);
     expect($served->serveRuntimeEngines)->toBeTrue()
@@ -197,3 +254,59 @@ test('without a runtime engines base URL the API serves the engines; with one th
         ->and(InstallerConfig::fromArray(['compat' => ['host_modules' => '/h.json']])->hostModulesFile())->toBe('/h.json');
 });
 
+test('the engine files URL is APP_URL plus the route unless the instance sets its own', function () {
+    // Unset, or blank as an empty environment variable gives it: APP_URL plus the route, as before the setting.
+    foreach ([[], ['files_url' => null], ['files_url' => ''], ['files_url' => '  '], ['files_url' => '/']] as $unset) {
+        $config = InstallerConfig::fromArray(['runtime_engines' => $unset]);
+        expect($config->runtimeEnginesFilesUrl)->toBeNull()
+            ->and($config->servedFilesUrl('https://example.com'))->toBe('https://example.com/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl('https://example.com/'))->toBe('https://example.com/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl('http://localhost:8000', '/int/~registry/'))->toBe('http://localhost:8000/int/~registry/v1/engines/files')
+            ->and($config->servedFilesUrl(''))->toBeNull('no APP_URL: the caller uses the request')
+            ->and($config->servedFilesUrl(null))->toBeNull();
+    }
+
+    // An API under a path the proxy strips (https://example.com/api, APP_URL the site root): the setting wins.
+    $prefixed = InstallerConfig::fromArray(['runtime_engines' => ['files_url' => 'https://example.com/api/~registry/v1/engines/files']]);
+    expect($prefixed->serveRuntimeEngines)->toBeTrue('the API still serves the engines')
+        ->and($prefixed->runtimeEnginesFilesUrl)->toBe('https://example.com/api/~registry/v1/engines/files')
+        ->and($prefixed->servedFilesUrl('https://example.com'))->toBe('https://example.com/api/~registry/v1/engines/files')
+        ->and($prefixed->servedFilesUrl(''))->toBe('https://example.com/api/~registry/v1/engines/files');
+
+    // Trailing slashes and spaces are dropped, so an engine's baseUrl has exactly one slash at each joint.
+    foreach (['https://example.com/api/~registry/v1/engines/files/', ' https://example.com/api/~registry/v1/engines/files// '] as $value) {
+        expect(InstallerConfig::fromArray(['runtime_engines' => ['files_url' => $value]])->servedFilesUrl('https://example.com'))
+            ->toBe('https://example.com/api/~registry/v1/engines/files');
+    }
+
+    // A path on the console's own origin is kept as it is.
+    expect(InstallerConfig::fromArray(['runtime_engines' => ['files_url' => '/api/~registry/v1/engines/files/']])->servedFilesUrl('https://example.com'))
+        ->toBe('/api/~registry/v1/engines/files');
+
+    $manifest = new RuntimeEngineManifest($this->sandbox->root . '/runtime/runtime-engines.json');
+    $manifest->put(['name' => '@acme/widgets-engine', 'version' => '1.2.0', 'runtime' => ['routes' => 'routes.js']]);
+    expect($manifest->toResponse($prefixed->servedFilesUrl('https://example.com'))['engines'][0]['baseUrl'])
+        ->toBe('https://example.com/api/~registry/v1/engines/files/@acme/widgets-engine/1.2.0/');
+
+    // When the console serves the files (base_url), nothing is served from the API and the setting has no part.
+    expect(InstallerConfig::fromArray(['runtime_engines' => ['base_url' => '/engines-dist/', 'files_url' => 'https://example.com/api/files']])->serveRuntimeEngines)->toBeFalse();
+});
+
+test('the runtime manifest endpoint builds the files URL from the instance\'s config', function () {
+    $container = new Container();
+    $container->instance('config', new Config(['app' => ['url' => 'https://example.com/'], 'registry-bridge' => ['api' => ['routing' => ['prefix' => '~registry']]]]));
+    Container::setInstance($container);
+
+    try {
+        $container->instance(InstallerConfig::class, InstallerConfig::fromArray([]));
+        expect(RuntimeEngineController::filesUrl())->toBe('https://example.com/~registry/v1/engines/files');
+
+        $prefixed = InstallerConfig::fromArray(['runtime_engines' => ['files_url' => 'https://example.com/api/~registry/v1/engines/files/']]);
+        $container->instance(InstallerConfig::class, $prefixed);
+        expect(RuntimeEngineController::filesUrl())->toBe('https://example.com/api/~registry/v1/engines/files')
+            ->and(RuntimeEngineController::filesUrl($prefixed))->toBe('https://example.com/api/~registry/v1/engines/files')
+            ->and(RuntimeEngineController::filesUrl(InstallerConfig::fromArray([])))->toBe('https://example.com/~registry/v1/engines/files');
+    } finally {
+        Container::setInstance(null);
+    }
+});

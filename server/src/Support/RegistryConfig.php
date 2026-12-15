@@ -24,6 +24,12 @@ class RegistryConfig
 
     public const KIND_CLOUD = 'cloud';
 
+    public const OWNER_ALWAYS = 'always';
+
+    public const OWNER_ADMIN = 'admin';
+
+    public const OWNER_ASK = 'ask';
+
     /** Shown while the cutover freeze is on and no message was given. */
     public const DEFAULT_MAINTENANCE_MESSAGE = 'Extensions are being moved to the new Fleetbase registry. Installing, updating, uninstalling and buying extensions are paused until the move is finished.';
 
@@ -155,6 +161,83 @@ class RegistryConfig
     }
 
     /**
+     * Whether this instance registers itself with the service (`REGISTRY_AUTO_REGISTER`, on by default): only a
+     * self-hosted instance with a service URL. Fleetbase Cloud registers through its signed platform registration.
+     */
+    public function autoRegister(): bool
+    {
+        $enabled = $this->registry['auto_register']['enabled'] ?? true;
+
+        return SupportUtils::castBoolean($enabled) !== false && $this->usesService() && !$this->isCloudDeployment();
+    }
+
+    /**
+     * Whether this API is, or is set up to be, Fleetbase Cloud: the cloud instance kind, or cloud registration
+     * switched on. A cloud deployment whose platform secret is missing must not register as a self-hosted instance.
+     */
+    public function isCloudDeployment(): bool
+    {
+        return $this->instanceKind() !== static::KIND_SELF_HOSTED
+            || SupportUtils::castBoolean($this->registry['cloud']['auto_register'] ?? false) === true;
+    }
+
+    /**
+     * When the first admin's name and email go to the service (`REGISTRY_AUTO_REGISTER_OWNER`): `always`, `admin`
+     * (the default, also for a value that is not one of the three) or `ask`.
+     */
+    public function autoRegisterOwner(): string
+    {
+        $mode = $this->registry['auto_register']['owner'] ?? null;
+        $mode = is_string($mode) ? strtolower(trim($mode)) : '';
+
+        return in_array($mode, [static::OWNER_ALWAYS, static::OWNER_ADMIN, static::OWNER_ASK], true) ? $mode : static::OWNER_ADMIN;
+    }
+
+    /**
+     * The random key this instance generated for itself, which with its host finds its instance again on the service.
+     */
+    public function instanceKey(): ?string
+    {
+        return $this->string('instance_key') ?: null;
+    }
+
+    /**
+     * What the bridge remembers about registering itself (`AutoRegistration`): attempts, when to try again, whether
+     * an admin unregistered it, and where the owner confirmation stands.
+     *
+     * @return array<string, mixed>
+     */
+    public function autoRegistration(): array
+    {
+        $state = $this->registry['auto_registration'] ?? [];
+
+        return is_array($state) ? $state : [];
+    }
+
+    /**
+     * False for an instance that registered itself until its owner confirmed it on the service: it installs free
+     * extensions and cannot buy. True for an instance registered with a code, and when the service did not say.
+     */
+    public function isLinked(): bool
+    {
+        return ($this->instance()['linked'] ?? true) !== false;
+    }
+
+    /**
+     * `confirmed`, `pending` (a confirmation link is out) or `none`; null when not registered.
+     */
+    public function ownerStatus(): ?string
+    {
+        if (!$this->isRegistered()) {
+            return null;
+        }
+
+        $status = $this->instance()['owner_status'] ?? null;
+
+        return is_string($status) && $status !== '' ? $status : ($this->isLinked() ? 'confirmed' : 'none');
+    }
+
+    /**
      * The cutover freeze: on when `registry:maintenance on` stored it or `REGISTRY_MAINTENANCE` forces it.
      *
      * @return array{enabled: bool, forced: bool, message: string, since: string|null}
@@ -222,7 +305,8 @@ class RegistryConfig
      */
     public function checkoutEnabled(bool $serviceSupportsCheckout = true): bool
     {
-        if (!$this->usesService() || !$this->isRegistered()) {
+        // An instance that registered itself buys nothing until its owner confirmed it (the service refuses the checkout)
+        if (!$this->usesService() || !$this->isRegistered() || !$this->isLinked()) {
             return false;
         }
 

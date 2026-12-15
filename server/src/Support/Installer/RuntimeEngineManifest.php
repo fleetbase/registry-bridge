@@ -93,11 +93,24 @@ class RuntimeEngineManifest
      * each `baseUrl` becomes `<filesUrl>/<name>/<version>/`, so the console loads the files from the API and a
      * new version is a new URL.
      *
+     * With `$perOrganization` each engine carries `scope: organization`: the image has the engine for everyone,
+     * and the console sets it up only for an organization that installed it (a preinstalled image, where an
+     * install is a record per organization). Without it an engine is on for the whole instance.
+     *
+     * With `$settings` each engine's `config` has this instance's settings merged over what the engine was built
+     * with (RuntimeEngineSettings). The stored entries are not changed.
+     *
      * @return array{engines: array<int, array<string, mixed>>}
      */
-    public function toResponse(?string $filesUrl = null): array
+    public function toResponse(?string $filesUrl = null, bool $perOrganization = false, ?RuntimeEngineSettings $settings = null): array
     {
         $engines = $this->all();
+        if ($settings !== null && !$settings->isEmpty()) {
+            $engines = array_map(fn (array $engine) => $settings->apply($engine), $engines);
+        }
+        if ($perOrganization) {
+            $engines = array_map(fn (array $engine) => [...$engine, 'scope' => 'organization'], $engines);
+        }
         if ($filesUrl !== null) {
             $engines = array_map(function (array $engine) use ($filesUrl) {
                 $engine['baseUrl'] = static::servedBaseUrl($filesUrl, $engine['name'], (string) ($engine['version'] ?? '0'));

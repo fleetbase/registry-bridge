@@ -5,6 +5,7 @@ namespace Fleetbase\RegistryBridge\Providers;
 use Fleetbase\Models\Setting;
 use Fleetbase\Providers\CoreServiceProvider;
 use Fleetbase\RegistryBridge\Models\RegistryServiceInstall;
+use Fleetbase\RegistryBridge\Support\AutoRegistration;
 use Fleetbase\RegistryBridge\Support\AutoUpdate\AutoUpdater;
 use Fleetbase\RegistryBridge\Support\AutoUpdate\Contracts\AutoUpdateInstalls;
 use Fleetbase\RegistryBridge\Support\AutoUpdate\ServiceAutoUpdateInstalls;
@@ -22,6 +23,7 @@ use Fleetbase\RegistryBridge\Support\Installer\InstallerQueue;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
 use Fleetbase\RegistryBridge\Support\Installer\NodeEngineCompat;
 use Fleetbase\RegistryBridge\Support\Installer\PhpEngineCompat;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineFetcher;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
 use Fleetbase\RegistryBridge\Support\Installer\ServiceInstallRecorder;
 use Fleetbase\RegistryBridge\Support\Installer\ServiceInstallReporter;
@@ -73,10 +75,12 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
         \Fleetbase\RegistryBridge\Console\Commands\InstallerRefresh::class,
         \Fleetbase\RegistryBridge\Console\Commands\RegisterInstance::class,
         \Fleetbase\RegistryBridge\Console\Commands\RegisterCloudInstance::class,
+        \Fleetbase\RegistryBridge\Console\Commands\AutoRegisterInstance::class,
         \Fleetbase\RegistryBridge\Console\Commands\SyncCloudInstalls::class,
         \Fleetbase\RegistryBridge\Console\Commands\ManageMaintenance::class,
         \Fleetbase\RegistryBridge\Console\Commands\AutoUpdateExtensions::class,
         \Fleetbase\RegistryBridge\Console\Commands\CheckCompatibility::class,
+        \Fleetbase\RegistryBridge\Console\Commands\FetchRuntimeEngines::class,
     ];
 
     /**
@@ -187,6 +191,16 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
             return new RuntimeEngineManifest($config->runtimeManifestFile(), $config->runtimeEnginesBaseUrl);
         });
 
+        $this->app->bind(RuntimeEngineFetcher::class, function (Application $app) {
+            return new RuntimeEngineFetcher(
+                $app->make(InstallerConfig::class),
+                $app->make(ReleaseSource::class),
+                $app->make(ArtifactDownloader::class),
+                $app->make(RuntimeEngineManifest::class),
+                new PackageAuth(RegistryConfig::current()),
+            );
+        });
+
         $this->app->singleton(InstallerJobStore::class, fn () => new InstallerJobStore(static::installerCache(), (int) config('registry-bridge.installer.job_ttl', 604800)));
 
         $this->app->singleton(InstallerQueue::class, function (Application $app) {
@@ -268,9 +282,44 @@ class RegistryBridgeServiceProvider extends CoreServiceProvider
         $this->refreshSettingsPerOperation();
         $this->scheduleCommands(fn (Schedule $schedule) => static::scheduleAutoUpdate($schedule));
         $this->scheduleCloudRegistration();
+        $this->scheduleCommands(fn (Schedule $schedule) => static::scheduleAutoRegistration($schedule));
+        $this->registerOnOnboarding();
 
         // On the cloud instance, the service names a company's organization after the company the first time it acts for it
         RegistryClient::resolveCompanyNamesUsing(fn (string $company) => \Fleetbase\Models\Company::where('uuid', $company)->value('name'));
+    }
+
+    /**
+     * A self-hosted instance registers itself: `registry:auto-register` beside `registry:auto-update`, every 30
+     * minutes by default. The command sends nothing once the instance is registered (bar a token check every few
+     * hours for an instance that registered itself, and its versions after an upgrade) and waits between attempts
+     * that fail. `--scheduled` leaves an instance on a placeholder host unregistered.
+     */
+    public static function scheduleAutoRegistration(Schedule $schedule): void
+    {
+        if (config('registry-bridge.registry.auto_register.enabled', true) === false) {
+            return;
+        }
+
+        $schedule->command('registry:auto-register --scheduled')
+            ->cron((string) config('registry-bridge.registry.auto_register.schedule', '*/30 * * * *'))
+            ->name('registry-auto-register')
+            ->withoutOverlapping()
+            ->onOneServer()
+            ->when(fn () => RegistryConfig::current()->autoRegister());
+    }
+
+    /**
+     * Onboarding creates the first admin and fires `AccountCreated`: register then, after the response, so a fresh
+     * install is registered (and its owner asked to confirm) without anyone opening Extensions first.
+     *
+     * @return void
+     */
+    public function registerOnOnboarding()
+    {
+        $this->app['events']->listen(\Fleetbase\Events\AccountCreated::class, function ($event) {
+            AutoRegistration::onAccountCreated($event->user ?? null);
+        });
     }
 
     /**

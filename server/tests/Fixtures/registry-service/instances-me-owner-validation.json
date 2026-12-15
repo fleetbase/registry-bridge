@@ -1,0 +1,17 @@
+{
+    "request": {
+        "method": "PUT",
+        "path": "/v1/instances/me/owner"
+    },
+    "status": 422,
+    "body": {
+        "errors": [
+            "The email field must be a valid email address."
+        ],
+        "fields": {
+            "email": [
+                "The email field must be a valid email address."
+            ]
+        }
+    }
+}

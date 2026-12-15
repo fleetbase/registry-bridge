@@ -1,0 +1,13 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/v1/instances/register/auto"
+    },
+    "status": 403,
+    "body": {
+        "errors": [
+            "This instance was revoked on the registry. Contact Fleetbase, or register it with a code from your registry organization."
+        ],
+        "code": "instance_revoked"
+    }
+}

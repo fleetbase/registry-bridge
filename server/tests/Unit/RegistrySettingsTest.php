@@ -84,6 +84,8 @@ test('stored settings override the config file and missing ones fall back to it'
         'instance_token'     => null,
         'instance'           => ['id' => 'inst_1'],
         'maintenance_window' => ['enabled' => true, 'message' => 'Moving'],
+        'instance_key'       => null,
+        'auto_registration'  => null,
     ]);
 });
 

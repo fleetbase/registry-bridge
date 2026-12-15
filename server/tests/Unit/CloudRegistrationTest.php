@@ -206,18 +206,21 @@ test('--force rotates an accepted token', function () {
         ->and(json_decode($output, true)['summary']['token_hint'])->toBe('flbi_…0000');
 });
 
-test('does nothing unless auto-registration and the secret are both set', function (array $cloud) {
-    $container = bootCloud($this->service, ['cloud' => $cloud]);
+test('does nothing unless auto-registration and the secret are both set', function (array $cloud, array $self) {
+    $container = bootCloud($this->service, ['cloud' => $cloud, 'auto_register' => $self]);
 
     expect(CloudRegistration::ensure()['status'])->toBe(CloudRegistration::STATUS_DISABLED)
         ->and($this->service->requests)->toBe([])
         ->and(RegistryConfig::current()->instanceKind())->toBe('self_hosted');
 
     [$code, $output] = runCloudCommand($container, new Initialize());
-    expect($code)->toBe(0)->and($output)->toContain('Nothing to initialize');
+    expect($code)->toBe(0)->and($output)->toContain('Nothing to initialize')
+        ->and($this->service->requests)->toBe([]);
 })->with([
-    'off'       => [['auto_register' => false, 'platform_secret' => CLOUD_SECRET]],
-    'no secret' => [['auto_register' => true, 'platform_secret' => '']],
+    // A self-hosted instance with registering itself turned off
+    'off'       => [['auto_register' => false, 'platform_secret' => CLOUD_SECRET], ['enabled' => false]],
+    // A cloud deployment without its secret never registers as a self-hosted instance instead
+    'no secret' => [['auto_register' => true, 'platform_secret' => ''], ['enabled' => true]],
 ]);
 
 test('a refused registration fails the command but never the boot', function () {

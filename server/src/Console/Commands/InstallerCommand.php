@@ -2,6 +2,7 @@
 
 namespace Fleetbase\RegistryBridge\Console\Commands;
 
+use Fleetbase\RegistryBridge\Support\AutoRegistration;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerException;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerService;
 use Illuminate\Console\Command;
@@ -22,6 +23,10 @@ abstract class InstallerCommand extends Command
     public function handle(InstallerService $installer): int
     {
         [$extension, $version] = $this->extensionAndVersion();
+        if ($this->action !== 'uninstall') {
+            // Not registered yet (a placeholder host registers only on demand): register first, as the console does
+            AutoRegistration::beforeInstall();
+        }
 
         try {
             $job = $installer->request($this->action, $extension, $version, $this->stringOption('company'), null, (bool) $this->option('sync'));
@@ -92,7 +97,7 @@ abstract class InstallerCommand extends Command
                 $position = $job['position'] ?? null;
                 $this->info(sprintf('%s of %s queued as job %s%s.', ucfirst($this->action), $name, $job['id'], !empty($job['duplicate']) ? ' (already queued)' : ''));
                 $this->line($position ? sprintf('%d job(s) ahead of it in the installer queue.', $position) : 'It is next in the installer queue.');
-                $this->line('Run a worker for the queue if none is running: php artisan queue:work --queue=installer --timeout=7200');
+                $this->line('Run a worker for the queue if none is running: php artisan queue:work --queue=installer --timeout=7200 --tries=1');
         }
     }
 }

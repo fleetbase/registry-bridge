@@ -54,7 +54,37 @@ class InstallerConfig
         // Whether this API can rebuild the console for an extension without ready-built console files. Off by
         // default when the API serves engines to a separate console (Docker), where no rebuild can happen.
         public readonly bool $consoleBuild = true,
+        // The public URL of the engine files this API serves, when it is not APP_URL plus the route: an API behind a
+        // path prefix (https://example.com/api) or the files behind a CDN. No trailing slash; null for the default.
+        public readonly ?string $runtimeEnginesFilesUrl = null,
     ) {
+    }
+
+    /**
+     * The public URL of the engine files this API serves (`<prefix>/v1/engines/files`), without a trailing slash:
+     * `runtime_engines.files_url` when set, else `$appUrl` plus the route. Null with neither, where the caller
+     * falls back to the request's own URL.
+     *
+     * The setting is for an instance whose APP_URL is not where the console reaches the API. With the API at
+     * https://example.com/api behind a proxy that strips `/api`, and APP_URL the site root, the default would send
+     * the console to https://example.com/~registry/..., which is the console itself.
+     */
+    public function servedFilesUrl(?string $appUrl, string $routePrefix = '~registry'): ?string
+    {
+        if ($this->runtimeEnginesFilesUrl !== null) {
+            return $this->runtimeEnginesFilesUrl;
+        }
+        $root = rtrim((string) $appUrl, '/');
+
+        return $root === '' ? null : $root . '/' . static::filesRoute($routePrefix);
+    }
+
+    /**
+     * The path of the route that serves engine files, under the bridge's route prefix.
+     */
+    public static function filesRoute(string $routePrefix = '~registry'): string
+    {
+        return trim($routePrefix, '/') . '/v1/engines/files';
     }
 
     /**
@@ -75,17 +105,14 @@ class InstallerConfig
         return $this->runtimeManifestPath ?? rtrim($this->runtimeEnginesPath, '/') . '/runtime-engines.json';
     }
 
-    /**
-     * The console build's module list and pinned versions (written by the
-     * console's production build since fleetbase#730).
-     */
-    /** How long a host-modules.json fetched from a URL is used before it is fetched again, in seconds. */
+    /** How long a console file fetched from a URL (host-modules.json, extensions.json) is used before it is fetched again, in seconds. */
     public const HOST_MODULES_TTL = 300;
 
     /**
-     * The console's host-modules.json: the configured path, a copy of the configured URL (for an API that cannot
-     * see the console's files, such as in Docker), else <console>/dist/host-modules.json. A URL that cannot be
-     * fetched leaves the last copy in place; with none, the returned file does not exist.
+     * The console's host-modules.json, the build's module list and pinned versions (written by the console's
+     * production build since fleetbase#730): the configured path, a copy of the configured URL (for an API that
+     * cannot see the console's files, such as in Docker), else <console>/dist/host-modules.json. A URL that cannot
+     * be fetched leaves the last copy in place; with none, the returned file does not exist.
      */
     public function hostModulesFile(): string
     {
@@ -93,14 +120,63 @@ class InstallerConfig
         if ($configured === null || $configured === '') {
             return rtrim($this->consolePath, '/') . '/dist/host-modules.json';
         }
-        if (!preg_match('#^https?://#i', $configured)) {
+        if (!static::isUrl($configured)) {
             return $configured;
         }
 
-        $copy = rtrim($this->workPath, '/') . '/host-modules-' . substr(hash('sha256', $configured), 0, 12) . '.json';
+        return $this->copyOf($configured, 'host-modules', fn (mixed $json) => is_array($json));
+    }
+
+    /**
+     * The console's extensions.json, which lists the engines built into it (`[{name, version, route}]`, written by
+     * every console build next to host-modules.json): the file beside the configured host-modules.json path, a
+     * copy of extensions.json at the same place as the configured host-modules.json URL, else
+     * <console>/dist/extensions.json. The file does not exist when the console has none or cannot be reached and
+     * no earlier copy is left.
+     */
+    public function extensionsFile(): string
+    {
+        $configured = $this->hostModulesPath;
+        if ($configured === null || $configured === '') {
+            return rtrim($this->consolePath, '/') . '/dist/extensions.json';
+        }
+        if (!static::isUrl($configured)) {
+            return dirname($configured) . '/extensions.json';
+        }
+
+        // A console without the file answers with its index page, which is not a JSON list and is not kept.
+        return $this->copyOf(static::siblingUrl($configured, 'extensions.json'), 'extensions', fn (mixed $json) => is_array($json) && array_is_list($json));
+    }
+
+    protected static function isUrl(string $path): bool
+    {
+        return preg_match('#^https?://#i', $path) === 1;
+    }
+
+    /**
+     * The URL of $file in the same folder as $url (`http://console:4200/host-modules.json` → `http://console:4200/extensions.json`).
+     */
+    public static function siblingUrl(string $url, string $file): string
+    {
+        $path   = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $origin = substr($url, 0, strcspn($url, '?#') - strlen($path));
+        $slash  = strrpos($path, '/');
+
+        return $origin . ($slash === false ? '/' : substr($path, 0, $slash + 1)) . $file;
+    }
+
+    /**
+     * A copy of a console file served at $url, kept in the work folder for HOST_MODULES_TTL seconds. A response
+     * that cannot be fetched, is not JSON or does not pass $valid leaves the last copy in place.
+     *
+     * @param callable(mixed): bool $valid whether the decoded JSON is the file asked for
+     */
+    protected function copyOf(string $url, string $name, callable $valid): string
+    {
+        $copy = rtrim($this->workPath, '/') . '/' . $name . '-' . substr(hash('sha256', $url), 0, 12) . '.json';
         if (!is_file($copy) || filemtime($copy) < time() - self::HOST_MODULES_TTL) {
-            $body = @file_get_contents($configured, false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => false]]));
-            if (is_string($body) && is_array(json_decode($body, true))) {
+            $body = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => false]]));
+            if (is_string($body) && $valid(json_decode($body, true))) {
                 Files::write($copy, $body);
             }
         }
@@ -119,6 +195,17 @@ class InstallerConfig
     }
 
     /**
+     * Whether the installer may rebuild the console when `console_build` is not set: where the console serves the
+     * runtime engines itself (a base URL is set), or where the console's source checkout is on this host (a
+     * `package.json` at the console path, as on a source install). Not in the Docker image, whose API container has
+     * an empty console folder and serves the engines itself.
+     */
+    public static function consoleCanBuild(string $consolePath, bool $serve): bool
+    {
+        return !$serve || is_file(rtrim($consolePath, '/') . '/package.json');
+    }
+
+    /**
      * @param array<string, mixed> $config the `registry-bridge.installer` array
      */
     public static function fromArray(array $config): self
@@ -128,6 +215,8 @@ class InstallerConfig
         // Without a base URL the API serves the runtime engines itself (~registry/v1/engines/files), so they live in its
         // own storage: in Docker the API container has no console to unpack into, and storage/app is a volume.
         $serve       = !is_string($baseUrl) || trim($baseUrl) === '';
+        $filesUrl    = $config['runtime_engines']['files_url'] ?? null;
+        $filesUrl    = is_string($filesUrl) ? rtrim(trim($filesUrl), '/') : '';
         $defaultPath = $serve && function_exists('app') && app() instanceof \Illuminate\Contracts\Foundation\Application
             ? app()->storagePath('app/registry-runtime-engines')
             : rtrim($consolePath, '/') . '/dist/engines-dist';
@@ -154,7 +243,8 @@ class InstallerConfig
             reloadOctane: (bool) ($config['reload_octane'] ?? false),
             composerFlags: array_values(array_map('strval', (array) ($config['composer_flags'] ?? self::DEFAULT_COMPOSER_FLAGS))),
             batchArtisan: (bool) ($config['batch_artisan'] ?? true),
-            consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : !$serve,
+            consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : static::consoleCanBuild($consolePath, $serve),
+            runtimeEnginesFilesUrl: $filesUrl === '' ? null : $filesUrl,
         );
     }
 }

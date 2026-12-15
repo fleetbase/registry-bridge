@@ -8,7 +8,8 @@ export const CONTEXT_NAMESPACE = '~registry/v1';
  * instance talks to (GET ~registry/v1/registry-extensions/context): its URL,
  * whether the instance is registered, the registry organization that owns
  * its licences, the publisher portal to link to, whether paid extensions
- * can be bought here and whether the cutover freeze is on. Also the sidebar counts
+ * can be bought here, whether the cutover freeze is on, and for an instance
+ * that registered itself whether its owner has confirmed it. Also the sidebar counts
  * (GET ~registry/v1/registry-extensions/counts).
  */
 export default class RegistryContextService extends Service {
@@ -28,6 +29,24 @@ export default class RegistryContextService extends Service {
         return this.context.registered === true;
     }
 
+    /**
+     * False while an instance that registered itself waits for its owner to
+     * confirm it with the registry: free extensions install, buying waits.
+     */
+    get linked() {
+        return this.registered && this.context.linked !== false;
+    }
+
+    /** `confirmed`, `pending` (a confirmation link is out) or `none`; null when not registered. */
+    get ownerStatus() {
+        return this.registered ? (this.context.owner_status ?? (this.linked ? 'confirmed' : 'none')) : null;
+    }
+
+    /** Whether this instance registers itself with the registry (no code to paste). */
+    get autoRegister() {
+        return this.context.auto_register === true;
+    }
+
     get publisherUrl() {
         return this.context.publisher_url || null;
     }
@@ -42,6 +61,14 @@ export default class RegistryContextService extends Service {
 
     get instanceKind() {
         return this.context.instance_kind ?? 'self_hosted';
+    }
+
+    /**
+     * Fleetbase Cloud: whoever runs the platform keeps it and its extensions working together, so a company
+     * there has no "my Fleetbase" to match extensions against.
+     */
+    get isCloud() {
+        return this.instanceKind === 'cloud';
     }
 
     /** The cutover freeze: installing, updating, uninstalling and buying are paused (`registry:maintenance on`). */

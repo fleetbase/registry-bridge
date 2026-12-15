@@ -47,3 +47,14 @@ python3 -I record_cloud.py http://127.0.0.1:8124 <platform secret> . "php /path/
 ```
 
 Instance tokens are replaced with `flbi_cloud000…` placeholders.
+
+## Self-registration
+
+`instances-register-auto*.json`, `instances-me-unlinked.json` and `instances-me-owner*.json` were recorded on
+2026-12-08 from fleetbase/registry `feat/instance-auto-register` (into `release/v2.2.0`) through its HTTP test client:
+one instance registering itself for `https://fleet.example.test`, reading itself, naming its owner (202), a second
+registration with the same key and host (`-rotated`, 200), one with a malformed owner address (`-validation`), the
+instance after its owner confirmed (`instances-me-owner-confirmed`, then 409 `instance_linked` for another owner
+request), a registration for a revoked instance (403 `instance_revoked`) and one against a service with
+self-registration off (403 `auto_register_disabled`). Tokens are replaced with `flbi_self000…` placeholders; no
+email address is in any response.

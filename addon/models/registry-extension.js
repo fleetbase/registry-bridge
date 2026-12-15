@@ -5,6 +5,12 @@ import { format as formatDate, formatDistanceToNow, isValid as isValidDate } fro
 /**
  * A Registry Service listing as the bridge maps it (`ServiceCatalog::transform`), decorated with this
  * instance's install and licence state.
+ *
+ * One record per listing, filled from two payloads: list entries (Discover, a category, search, Installed,
+ * Purchased, "More in this category") and the extension page's detail. Only the detail carries `description`,
+ * `promotional_text`, `languages`, `primary_language`, the link URLs, `copyright`, `screenshots` and `versions`;
+ * a list entry leaves those keys out, so loading a list keeps what the detail gave the record. That is why
+ * `versions` is an attribute of its own and not part of `meta`, which every payload replaces whole.
  */
 /** Shown for a listing without an icon image. */
 export const DEFAULT_EXTENSION_ICON = 'https://flb-assets.s3.ap-southeast-1.amazonaws.com/static/default-extension-icon.svg';
@@ -36,6 +42,13 @@ export default class RegistryExtensionModel extends Model {
     @attr('number') sale_price;
     @attr('boolean') on_sale;
     @attr('string', { defaultValue: 'USD' }) currency;
+    /** `free`, `one_time` or `subscription`; a subscription is priced by its first plan, billed every `price_interval` */
+    @attr('string') price_model;
+    @attr('string') price_interval;
+    /** a subscription's plans, `{interval, amount}` with the monthly plan first */
+    @attr('array') plans;
+    /** days of free trial before a subscription's first charge */
+    @attr('number') trial_days;
     @attr('number') installs_count;
     @attr('string') website_url;
     @attr('string') repo_url;
@@ -51,12 +64,17 @@ export default class RegistryExtensionModel extends Model {
     @attr('array') highlights;
     @attr('array') setup_steps;
     @attr('array') adds_to;
+    /** published releases, newest first (`{id, version, channel, published_at}`); only the detail sends them */
+    @attr('array') versions;
     @attr('string') auto_update;
     @attr('object') auto_update_last;
     /** `hosting`, `compat`, `package_names`, `publisher`, `licence`, `install_blocked_code`, `install_blocked_reason`, `purchase_available`, … */
     @attr('object') meta;
-    @attr('boolean') core_extension;
     @attr('boolean') is_purchased;
+    /** true when the organization may install the paid listing: bought, or given access (a grant) */
+    @attr('boolean') is_licensed;
+    /** subscribed and not ended (`meta.subscription` has its state) */
+    @attr('boolean') is_subscribed;
     @attr('boolean') is_installed;
     @attr('boolean') is_author;
     /** false when this instance cannot install the listing; `meta.install_blocked_reason` says why */

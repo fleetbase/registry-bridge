@@ -5,8 +5,10 @@ namespace Fleetbase\RegistryBridge\Http\Controllers\Internal\v1;
 use Fleetbase\Http\Controllers\Controller;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerConfig;
 use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RuntimeEngineController extends Controller
@@ -38,25 +40,49 @@ class RuntimeEngineController extends Controller
      * releases). Public: the console reads it at boot, before sign-in, to
      * build its route map (ember-core utils/runtime-engines.js). When this API
      * serves the engines (no runtime_engines.base_url), each baseUrl points at
-     * `files` below, on this API's own URL.
+     * `files` below, on this API's public URL (see filesUrl()). Each engine's `config` carries this instance's settings for it
+     * (REGISTRY_RUNTIME_ENGINES_CONFIG), merged over what the engine was built with.
      */
     public function index(RuntimeEngineManifest $manifest, InstallerConfig $config): JsonResponse
     {
-        $filesUrl = $config->serveRuntimeEngines ? static::filesUrl() : null;
+        $filesUrl = $config->serveRuntimeEngines ? static::filesUrl($config) : null;
 
-        return new JsonResponse($manifest->toResponse($filesUrl), 200, ['Cache-Control' => 'no-cache']);
+        // An image that ships its extensions has every engine for everyone; an organization's install record
+        // decides whether the console sets one up.
+        $perOrganization = (bool) config('registry-bridge.extensions.preinstalled', false);
+
+        return new JsonResponse($manifest->toResponse($filesUrl, $perOrganization, static::settings()), 200, ['Cache-Control' => 'no-cache']);
     }
 
     /**
-     * The public URL of `files` below. APP_URL first: behind the Docker httpd proxy the request's Host header has no
-     * port (`localhost` for `localhost:8000`), so `url()` alone would point the console at the wrong origin.
+     * This instance's settings for its runtime engines. A value that cannot be read is logged once per process
+     * and the engines are served as they were built.
      */
-    public static function filesUrl(): string
+    protected static function settings(): RuntimeEngineSettings
     {
-        $path = trim((string) config('registry-bridge.api.routing.prefix', '~registry'), '/') . '/v1/engines/files';
-        $root = rtrim((string) config('app.url'), '/');
+        static $warned = false;
 
-        return $root !== '' ? $root . '/' . $path : url($path);
+        $settings = RuntimeEngineSettings::from(config('registry-bridge.installer.runtime_engines.config'));
+        if ($settings->error !== null && !$warned) {
+            $warned = true;
+            Log::warning('registry-bridge: REGISTRY_RUNTIME_ENGINES_CONFIG was not fully applied: ' . $settings->error . '.');
+        }
+
+        return $settings;
+    }
+
+    /**
+     * The public URL of `files` below: REGISTRY_RUNTIME_ENGINES_FILES_URL when set (an API behind a path prefix,
+     * where APP_URL is not the API's public URL), else APP_URL plus the route. APP_URL before the request: behind
+     * the Docker httpd proxy the request's Host header has no port (`localhost` for `localhost:8000`), so `url()`
+     * alone would point the console at the wrong origin.
+     */
+    public static function filesUrl(?InstallerConfig $config = null): string
+    {
+        $prefix = (string) config('registry-bridge.api.routing.prefix', '~registry');
+        $config ??= app(InstallerConfig::class);
+
+        return $config->servedFilesUrl((string) config('app.url'), $prefix) ?? url(InstallerConfig::filesRoute($prefix));
     }
 
     /**

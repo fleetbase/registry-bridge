@@ -25,7 +25,7 @@ export default class CellAutoUpdatePolicyComponent extends Component {
     }
 
     get applicable() {
-        return this.extension.core_extension !== true && typeof this.extension.auto_update === 'string';
+        return typeof this.extension.auto_update === 'string';
     }
 
     get policy() {

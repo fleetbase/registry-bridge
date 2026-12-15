@@ -54,10 +54,23 @@ class RegistryClient
 
     public const CATALOG_CATEGORIES_PATH = 'v1/catalog/categories';
 
+    /**
+     * Query that adds the private listings this caller may see to the catalog list. The service leaves private
+     * listings out of the list, search and counts for everyone (they are not for discovery), so Discover never
+     * sends this; the joins that resolve what is installed, licensed or named by package do.
+     */
+    public const WITH_PRIVATE = ['private' => 1];
+
     public const INSTANCE_REGISTER_PATH = 'v1/instances/register';
 
     /** The cloud console's API registers itself here, signed with the platform secret. */
     public const INSTANCE_REGISTER_CLOUD_PATH = 'v1/instances/register/cloud';
+
+    /** A self-hosted instance registering itself, without a code. */
+    public const INSTANCE_REGISTER_AUTO_PATH = 'v1/instances/register/auto';
+
+    /** Who to email the link that confirms the owner of an instance that registered itself. */
+    public const INSTANCE_OWNER_PATH = 'v1/instances/me/owner';
 
     /** Cloud instance only: what each company has installed, for `registry:cloud-sync-installs`. */
     public const INSTANCE_TENANT_INSTALLS_PATH = 'v1/instances/me/tenant-installs';
@@ -78,6 +91,11 @@ class RegistryClient
     public const INSTANCE_CHECKOUT_PATH = 'v1/instances/me/purchases/checkout';
 
     public const INSTANCE_PURCHASES_PATH = 'v1/instances/me/purchases';
+
+    /** The organization's subscriptions: list, cancel and resume, and Stripe's portal for the card and invoices. */
+    public const INSTANCE_SUBSCRIPTIONS_PATH = 'v1/instances/me/subscriptions';
+
+    public const INSTANCE_BILLING_PORTAL_PATH = 'v1/instances/me/billing/portal';
 
     protected const CACHE_PREFIX = 'registry-bridge:registry-client';
 
@@ -301,9 +319,9 @@ class RegistryClient
      *
      * A service without the endpoint answers 404 or 405, which surfaces as a `RegistryServiceException`.
      *
-     * @param array<string, mixed> $payload `extension` (slug, `ext_` id or package name), `return_url`, optional `cancel_url`, `email`
+     * @param array<string, mixed> $payload `extension` (slug, `ext_` id or package name), `return_url`, optional `cancel_url`, `email`, `supports`, `interval`
      *
-     * @return array{url: string, handoff: string, status: string, amount: int|null, currency: string|null}
+     * @return array{url: string, handoff: string, status: string, mode: string, amount: int|null, currency: string|null}
      *
      * @throws RegistryUnavailableException|RegistryServiceException
      */
@@ -322,6 +340,7 @@ class RegistryClient
             'url'      => $url,
             'handoff'  => $handoff,
             'status'   => is_string($body['status'] ?? null) ? $body['status'] : 'open',
+            'mode'     => ($body['mode'] ?? null) === 'subscription' ? 'subscription' : 'payment',
             'amount'   => is_numeric($body['amount'] ?? null) ? (int) $body['amount'] : null,
             'currency' => is_string($body['currency'] ?? null) ? $body['currency'] : null,
         ];
@@ -344,6 +363,60 @@ class RegistryClient
         }
 
         return $body;
+    }
+
+    /**
+     * The subscriptions of the instance's organization (on the cloud: the company's), never cached.
+     *
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function subscriptions(): array
+    {
+        $this->requireToken();
+
+        return static::extractList($this->send('get', static::INSTANCE_SUBSCRIPTIONS_PATH));
+    }
+
+    /**
+     * Stop a subscription's renewal (`cancel`) or undo a pending cancellation (`resume`).
+     *
+     * @return array<string, mixed> the subscription as it stands now
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function changeSubscription(string $subscription, string $change): array
+    {
+        if (!in_array($change, ['cancel', 'resume'], true)) {
+            throw new \InvalidArgumentException('A subscription can only be cancelled or resumed.');
+        }
+
+        $this->requireToken();
+        $body = static::unwrap($this->send('post', static::INSTANCE_SUBSCRIPTIONS_PATH . '/' . static::encodePathSegment($subscription) . '/' . $change));
+        // The licence in `me` carries the subscription's state
+        $this->forgetInstanceState();
+
+        return $body;
+    }
+
+    /**
+     * A Stripe customer portal session for the organization's card and invoices.
+     *
+     * @return string the portal URL
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function billingPortal(string $returnUrl): string
+    {
+        $this->requireToken();
+        $body = static::unwrap($this->send('post', static::INSTANCE_BILLING_PORTAL_PATH, ['return_url' => $returnUrl]));
+        $url  = $body['url'] ?? null;
+        if (!is_string($url) || $url === '') {
+            throw new RegistryServiceException('The registry service did not return a billing portal URL.', 502);
+        }
+
+        return $url;
     }
 
     /**
@@ -391,7 +464,7 @@ class RegistryClient
      * @param array<string, mixed> $payload `code`, `name`, `kind`, and optional `host`, `console_version`, `api_version`, `previous_token`
      *
      * @return array{token: string, token_type: string, rotated: bool, instance: array<string, mixed>} `rotated` is true
-     *         when the service re-issued the token of an instance it already had (same id, installs and seats)
+     *                                                                                                 when the service re-issued the token of an instance it already had (same id, installs and seats)
      *
      * @throws RegistryUnavailableException|RegistryServiceException
      */
@@ -409,6 +482,75 @@ class RegistryClient
             'rotated'    => ($body['rotated'] ?? false) === true,
             'instance'   => is_array($body['instance'] ?? null) ? $body['instance'] : [],
         ];
+    }
+
+    /**
+     * A self-hosted instance registers itself (`POST /v1/instances/register/auto`): no code, and the token comes
+     * back at once. The service finds the same instance again by `previous_token`, else by `instance_key` and host.
+     *
+     * @param array<string, mixed> $payload `name`, `host`, `instance_key`, and optional `console_version`,
+     *                                      `api_version`, `previous_token`, `organization_name`, `owner` (`email`, `name`)
+     *
+     * @return array{token: string, token_type: string, rotated: bool, instance: array<string, mixed>}
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function registerSelf(array $payload): array
+    {
+        $body = $this->send('post', static::INSTANCE_REGISTER_AUTO_PATH, $payload, false);
+
+        if (!is_string($body['token'] ?? null) || $body['token'] === '') {
+            throw new RegistryServiceException('The registry service did not return an instance token.', 502);
+        }
+
+        return [
+            'token'      => $body['token'],
+            'token_type' => is_string($body['token_type'] ?? null) ? $body['token_type'] : 'Bearer',
+            'rotated'    => ($body['rotated'] ?? false) === true,
+            'instance'   => is_array($body['instance'] ?? null) ? $body['instance'] : [],
+        ];
+    }
+
+    /**
+     * Ask the service to email the link that confirms who owns this instance (`PUT /v1/instances/me/owner`). The
+     * answer is the same whether or not the address has a registry account.
+     *
+     * @return string the owner status the service reports (`pending`, `none`, …)
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException 409 when the instance already has an owner, 429 when too many were asked for
+     */
+    public function nameOwner(string $email, ?string $name = null, ?string $organizationName = null): string
+    {
+        $this->requireToken();
+        $body = $this->send('put', static::INSTANCE_OWNER_PATH, array_filter([
+            'email'             => $email,
+            'name'              => $name,
+            // Names the instance's organization while nobody owns it yet (it was named after the app at registration)
+            'organization_name' => $organizationName,
+        ], fn ($value) => is_string($value) && $value !== ''));
+        $this->forgetInstanceState();
+
+        return is_string($body['owner']['status'] ?? null) ? $body['owner']['status'] : 'pending';
+    }
+
+    /**
+     * Tell the service the versions this instance runs now (`PATCH /v1/instances/me`), after an upgrade, without
+     * registering again: the service answers updates and compatibility from them. A service without the endpoint
+     * answers 404 or 405, which surfaces as a `RegistryServiceException`.
+     *
+     * @param array{console_version?: string, api_version?: string} $versions
+     *
+     * @return array<string, mixed> the instance as the service has it now
+     *
+     * @throws RegistryUnavailableException|RegistryServiceException
+     */
+    public function reportVersions(array $versions): array
+    {
+        $this->requireToken();
+        $body = $this->send('patch', static::INSTANCE_PATH, $versions);
+        $this->forgetInstanceState();
+
+        return is_array($body['instance'] ?? null) ? $body['instance'] : [];
     }
 
     /**
@@ -649,6 +791,8 @@ class RegistryClient
             $response = match ($method) {
                 'delete' => $request->delete($path, $payload),
                 'get'    => $request->get($path, $payload),
+                'put'    => $request->put($path, $payload),
+                'patch'  => $request->patch($path, $payload),
                 default  => $request->post($path, $payload),
             };
         } catch (\Throwable $e) {
@@ -810,8 +954,13 @@ class RegistryClient
     {
         ksort($query);
 
-        // Instance state differs per company on the cloud instance; the public catalog does not
-        $company = str_starts_with($path, 'v1/instances/') ? ($this->company() ?? '') : '';
+        // Instance state differs per company on the cloud instance, and so does a catalog answer that can hold a
+        // private listing (one listing by slug, its releases, a list asked with `private`): the service answers
+        // those for the company named in the request. The public list and the categories are the same for all.
+        $perCompany = str_starts_with($path, 'v1/instances/')
+            || str_starts_with($path, static::CATALOG_EXTENSIONS_PATH . '/')
+            || isset($query['private']);
+        $company    = $perCompany ? ($this->company() ?? '') : '';
 
         return static::CACHE_PREFIX . ':' . md5($this->host . '|' . ($this->token ?? '') . '|' . $company . '|' . $path . '|' . json_encode($query));
     }

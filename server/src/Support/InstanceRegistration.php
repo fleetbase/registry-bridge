@@ -117,11 +117,31 @@ class InstanceRegistration
                 'slug' => Arr::get($instance, 'organization.slug'),
                 'name' => Arr::get($instance, 'organization.name'),
             ],
+            // False while an instance that registered itself waits for its owner; an older service does not say
+            'linked'            => Arr::get($instance, 'linked', true) !== false,
+            'owner_status'      => is_string(Arr::get($instance, 'owner_status')) ? Arr::get($instance, 'owner_status') : null,
             'service_url'       => $serviceUrl,
             'token_hint'        => static::maskToken($token),
             'registered_at'     => $registeredAt,
             'rotated'           => $rotated,
+            // What the service has as this instance's versions: `VersionReport` tells it again when they change
+            'reported_versions' => static::reportedVersions($instance),
         ];
+    }
+
+    /**
+     * The versions in an instance from the service (`console_version`, `api_version`), the empty ones left out.
+     *
+     * @param array<string, mixed> $instance
+     *
+     * @return array{console_version?: string, api_version?: string}
+     */
+    public static function reportedVersions(array $instance): array
+    {
+        return array_filter([
+            'console_version' => Arr::get($instance, 'console_version'),
+            'api_version'     => Arr::get($instance, 'api_version'),
+        ], fn ($value) => is_string($value) && $value !== '');
     }
 
     /**
@@ -198,6 +218,20 @@ class InstanceRegistration
     protected static function configure(string $key, mixed $value): void
     {
         Setting::configure($key, $value);
+    }
+
+    /**
+     * Write one registry setting and apply it to the running config (`AutoRegistration` keeps its key and state here).
+     */
+    public static function remember(string $key, mixed $value): void
+    {
+        static::configure($key, $value);
+
+        if (isset(RegistrySettings::KEYS[$key])) {
+            config(['registry-bridge.registry.' . RegistrySettings::KEYS[$key] => $value]);
+        }
+
+        RegistrySettings::forgetCached();
     }
 
     protected static function configString(string $key): ?string

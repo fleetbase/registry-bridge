@@ -16,6 +16,12 @@ use Illuminate\Support\Facades\Cache;
  */
 class ServiceCheckout
 {
+    /** What this console can buy besides one-time licences, sent with each checkout. */
+    public const SUPPORTS = ['subscriptions'];
+
+    /** How often a subscription plan bills. */
+    public const INTERVALS = ['month', 'year'];
+
     public const PENDING = 'pending';
 
     public const COMPLETED = 'completed';
@@ -42,16 +48,22 @@ class ServiceCheckout
     }
 
     /**
-     * Start a checkout for one listing and return where to send the buyer.
+     * Start a checkout for one listing and return where to send the buyer. A listing sold as a subscription starts a
+     * subscription checkout for the plan billed every `$interval` (`month` or `year`; the listing's first plan when null):
+     * this console says it supports subscriptions, which the registry asks for before it starts one.
      *
-     * @return array{url: string, handoff: string, status: string, amount: int|null, currency: string|null}
+     * @return array{url: string, handoff: string, status: string, mode: string, amount: int|null, currency: string|null}
      *
      * @throws RegistryException when checkout is off, the service lacks the endpoint, or it refuses
      */
-    public static function start(RegistryClient $client, RegistryConfig $config, string $extension, string $returnUrl, ?string $cancelUrl = null, ?string $email = null): array
+    public static function start(RegistryClient $client, RegistryConfig $config, string $extension, string $returnUrl, ?string $cancelUrl = null, ?string $email = null, ?string $interval = null): array
     {
         if (!$config->isRegistered()) {
             throw new RegistryServiceException('Register this instance with the registry service before purchasing extensions.', 409);
+        }
+
+        if (!$config->isLinked()) {
+            throw new RegistryServiceException(ServiceCatalog::OWNER_UNCONFIRMED_REASON, 409);
         }
 
         if (!static::available($config)) {
@@ -64,6 +76,8 @@ class ServiceCheckout
                 'return_url' => $returnUrl,
                 'cancel_url' => $cancelUrl,
                 'email'      => $email,
+                'supports'   => static::SUPPORTS,
+                'interval'   => in_array($interval, static::INTERVALS, true) ? $interval : null,
             ]);
         } catch (RegistryServiceException $e) {
             if (in_array($e->status(), [404, 405], true) && static::isMissingEndpoint($e)) {
@@ -80,11 +94,12 @@ class ServiceCheckout
 
     /**
      * The hand-off as the console reads it: `status` (pending, completed or failed), the service's own status,
-     * the extension, the purchase and its receipt.
+     * the extension, the purchase and its receipt, and for a subscription checkout (`mode` subscription) the
+     * subscription it started (its `status` is `trialing` while a free trial runs, when there is no purchase yet).
      *
      * @param array<string, mixed> $body `GET /v1/instances/me/purchases/{handoff}` body
      *
-     * @return array{status: string, service_status: string|null, handoff: string|null, extension: array<string, mixed>|null, purchase: array<string, mixed>|null, receipt_url: string|null, amount: int|null, currency: string|null, expires_at: string|null}
+     * @return array{status: string, service_status: string|null, handoff: string|null, mode: string, extension: array<string, mixed>|null, purchase: array<string, mixed>|null, subscription: array<string, mixed>|null, receipt_url: string|null, amount: int|null, currency: string|null, expires_at: string|null}
      */
     public static function describe(array $body): array
     {
@@ -96,8 +111,10 @@ class ServiceCheckout
             'status'         => static::STATUS_MAP[$serviceStatus] ?? static::PENDING,
             'service_status' => $serviceStatus,
             'handoff'        => is_string($body['handoff'] ?? null) ? $body['handoff'] : null,
+            'mode'           => ($body['mode'] ?? null) === 'subscription' ? 'subscription' : 'payment',
             'extension'      => is_array($body['extension'] ?? null) ? $body['extension'] : null,
             'purchase'       => $purchase,
+            'subscription'   => is_array($body['subscription'] ?? null) ? $body['subscription'] : null,
             'receipt_url'    => is_string($receipt) ? $receipt : null,
             'amount'         => is_numeric($body['amount'] ?? null) ? (int) $body['amount'] : null,
             'currency'       => is_string($body['currency'] ?? null) ? $body['currency'] : null,

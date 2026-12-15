@@ -2,11 +2,13 @@
 
 namespace Fleetbase\RegistryBridge\Support;
 
+use Composer\InstalledVersions;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use Fleetbase\RegistryBridge\Exceptions\RegistryException;
 use Fleetbase\RegistryBridge\Support\Installer\Files;
 use Fleetbase\RegistryBridge\Support\Installer\InstallerConfig;
+use Fleetbase\RegistryBridge\Support\Installer\RuntimeEngineManifest;
 use Fleetbase\Support\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -20,6 +22,7 @@ use Illuminate\Support\Arr;
  *
  * - `is_installed` and `update_available` from `GET /v1/instances/me/updates` (plus local install records),
  * - `is_purchased` from the organization's paid licences in `GET /v1/instances/me`,
+ * - `is_licensed` from any licence there that lets it install a paid listing (bought, or an access grant),
  * - `current_bundle_version` from the listing's latest release.
  *
  * Everything here except `query()` and the client-backed helpers is pure, so it can be tested with recorded
@@ -27,7 +30,13 @@ use Illuminate\Support\Arr;
  */
 class ServiceCatalog
 {
+    /** Subscription statuses that mean it has ended. */
+    public const SUBSCRIPTION_ENDED = ['canceled', 'incomplete_expired', 'unpaid'];
+
     public const SOURCE = 'registry-service';
+
+    /** Why a paid extension cannot be bought from an instance that registered itself and whose owner has not confirmed yet. */
+    public const OWNER_UNCONFIRMED_REASON = 'Buying extensions needs a confirmed registry account for this Fleetbase. The registry emails a confirmation link to the first admin; an admin can send it again from Admin → Registry config.';
 
     public const DEFAULT_LIMIT = 30;
 
@@ -43,6 +52,26 @@ class ServiceCatalog
         'valhalla'        => 'Valhalla',
         'vroom'           => 'VROOM',
         'ai'              => 'AI',
+    ];
+
+    /**
+     * Record keys only the service's detail (`GET /v1/catalog/extensions/{slug}`) can fill, by the listing key each
+     * comes from. Its lists (`GET /v1/catalog/extensions`) carry none of them, so `transform()` leaves these keys
+     * out of a list entry instead of sending them empty.
+     */
+    public const DETAIL_FIELDS = [
+        'description'        => 'description',
+        'promotional_text'   => 'promotional_text',
+        'languages'          => 'languages',
+        'primary_language'   => 'languages',
+        'website_url'        => 'website_url',
+        'repo_url'           => 'repo_url',
+        'support_url'        => 'support_url',
+        'privacy_policy_url' => 'privacy_url',
+        'tos_url'            => 'tos_url',
+        'copyright'          => 'copyright',
+        'screenshots'        => 'screenshots',
+        'versions'           => 'versions',
     ];
 
     /**
@@ -226,7 +255,7 @@ class ServiceCatalog
             return null;
         }
 
-        $listing = static::findListingByPackage($client->allCatalogExtensions(), $package);
+        $listing = static::findListingByPackage($client->allCatalogExtensions(RegistryClient::WITH_PRIVATE), $package);
         if ($listing === null && !str_contains($package, '/')) {
             $listing = $client->catalogExtension($package);
         }
@@ -283,11 +312,22 @@ class ServiceCatalog
             }
         }
 
+        // The owner of an instance that registered itself confirms on the registry's website: what the service says
+        // now replaces what was stored at registration, so buying opens up here without registering again.
+        $linked = ($me['instance']['linked'] ?? $config->isLinked()) !== false;
+        if (is_array($me['instance'] ?? null) && array_key_exists('linked', $me['instance'])) {
+            AutoRegistration::observe($me['instance']);
+            $config = $linked !== $config->isLinked() ? RegistryConfig::current() : $config;
+        }
+
         $state             = static::buildState($me, $updates, $localPackages, $client->hasToken(), $config->instanceKind(), ServiceCheckout::available($config));
+        $state['linked']   = $linked;
         $state['receipts'] = ServiceReceipts::all($config);
         $state['error']    = $error;
         $state['console']  = app()->bound(InstallerConfig::class) ? static::consoleState(app(InstallerConfig::class)) : null;
-        $state['versions'] = [
+        // Fleetbase Cloud: extensions ship in the image, and an install only switches one on.
+        $state['preinstalled'] = app()->bound('config') && (bool) config('registry-bridge.extensions.preinstalled', false);
+        $state['versions']     = [
             'api'        => InstanceRegistration::detectApiVersion(),
             'console'    => $state['console']['console_version'] ?? InstanceRegistration::detectConsoleVersion(static::consolePath()),
             'extensions' => static::installedExtensions($state['console'], $state['local_packages']),
@@ -310,10 +350,12 @@ class ServiceCatalog
     }
 
     /**
-     * What the console build can take, for `install_mode`: the module versions in its host-modules.json (null
-     * when the build has none, so it cannot load prebuilt engines) and the engines built into it.
+     * What this API knows about the console build: the module versions in its host-modules.json (null when the
+     * build has none, so it cannot load prebuilt engines), the engines built into it according to its package.json
+     * (`built_in`, empty when the console's files are not on this host, as in Docker) and according to its
+     * extensions.json (`engines`, package name => version; null when that file cannot be read).
      *
-     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, console_version: string|null}
+     * @return array{host_versions: array<string, string>|null, built_in: array<int, string>, can_build: bool, console_version: string|null, engines: array<string, string|null>|null}
      */
     public static function consoleState(InstallerConfig $config): array
     {
@@ -326,24 +368,55 @@ class ServiceCatalog
             // The console release the build came from (host-modules.json `console`, fleetbase#730), which `compat.console` ranges name.
             'can_build'       => $config->consoleBuild,
             'console_version' => is_array($hostModules) && is_string($hostModules['console'] ?? null) && $hostModules['console'] !== '' ? $hostModules['console'] : null,
+            'engines'         => static::consoleEngines(Files::readJson($config->extensionsFile())),
         ];
     }
 
     /**
-     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
-     * when it is there but its version is unknown). Versions come from host-modules.json (`versions`, which lists
-     * the engines the console loads, core modules like Fleet-Ops included); engines built into the console and
-     * packages the installer recorded count as installed without a version. Null when the console state is
-     * unknown, so nothing is held against the instance.
+     * The engines a console's extensions.json lists (`[{name, version, route}]`), as package name => version (null
+     * for an entry without one). Null when there is no such list, an empty array when the console has no engines.
      *
-     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>}|null $console
-     * @param array<int, string>                                                                  $localPackages
+     * @return array<string, string|null>|null
+     */
+    public static function consoleEngines(mixed $extensions): ?array
+    {
+        if (!is_array($extensions) || !array_is_list($extensions)) {
+            return null;
+        }
+
+        $engines = [];
+        foreach ($extensions as $extension) {
+            $name = is_array($extension) ? static::str($extension['name'] ?? null) : '';
+            if ($name !== '') {
+                $engines[$name] = static::str($extension['version'] ?? null) ?: null;
+            }
+        }
+
+        return $engines;
+    }
+
+    /**
+     * The console extensions on this instance, for `compat.extensions`: package name => installed version (null
+     * when it is there but its version is unknown).
+     *
+     * Which engines the console loads comes from its extensions.json (`engines`, with versions) or, when the
+     * console's files are on this host, its package.json (`built_in`, without versions). host-modules.json does
+     * not say: its `versions` are the console's shared modules (ember-ui, ember-core, ember-source and the like),
+     * not its engines (they are in the result with their versions all the same, so a requirement that names one
+     * of them is checked). Packages the installer recorded count as installed without a version.
+     *
+     * Null when neither source could be read (an API that cannot see the console and was not given its
+     * extensions.json): the engines are then unknown, not missing, and nothing is held against the instance.
+     *
+     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>, engines?: array<string, string|null>|null}|null $console
+     * @param array<int, string>                                                                                                             $localPackages
      *
      * @return array<string, string|null>|null
      */
     public static function installedExtensions(?array $console, array $localPackages = []): ?array
     {
-        if ($console === null || ($console['host_versions'] === null && $console['built_in'] === [])) {
+        $engines = is_array($console['engines'] ?? null) ? $console['engines'] : null;
+        if ($console === null || ($engines === null && $console['built_in'] === [])) {
             return null;
         }
 
@@ -351,8 +424,8 @@ class ServiceCatalog
         foreach (array_merge($console['built_in'], array_values(array_filter($localPackages, 'is_string'))) as $package) {
             $installed[$package] = null;
         }
-        foreach ((array) $console['host_versions'] as $package => $version) {
-            $installed[(string) $package] = static::str($version) ?: null;
+        foreach (array_merge((array) $console['host_versions'], (array) $engines) as $package => $version) {
+            $installed[(string) $package] = static::str($version) ?: ($installed[(string) $package] ?? null);
         }
 
         return $installed;
@@ -397,6 +470,38 @@ class ServiceCatalog
         }
 
         return $list;
+    }
+
+    /**
+     * Whether a preinstalled image carries an extension: its Composer package is installed in this API (core's
+     * vendor or api/extensions), or, for an extension with no server package, its engine is built into the console
+     * or is one of the runtime engines this API serves. An install on such an image only records that the
+     * extension is switched on, so one the image lacks must not be offered.
+     *
+     * @param array{npm: string|null, composer: string|null}                                      $packages
+     * @param array{host_versions: array<string, string>|null, built_in: array<int, string>}|null $console  null when unknown
+     * @param array<int, string>|null                                                             $shipped  package names to use instead of looking (tests)
+     */
+    public static function shipped(array $packages, ?array $console, ?array $shipped = null): bool
+    {
+        $composer = static::str($packages['composer'] ?? null);
+        $npm      = static::str($packages['npm'] ?? null);
+
+        if ($shipped !== null) {
+            return count(array_intersect(array_filter([$composer, $npm]), $shipped)) > 0;
+        }
+        if ($composer !== '') {
+            return class_exists(InstalledVersions::class) && InstalledVersions::isInstalled($composer);
+        }
+
+        if ($npm === '') {
+            return false;
+        }
+        if ($console !== null && in_array($npm, (array) ($console['built_in'] ?? []), true)) {
+            return true;
+        }
+
+        return app()->bound(RuntimeEngineManifest::class) && app(RuntimeEngineManifest::class)->has($npm);
     }
 
     /**
@@ -481,7 +586,7 @@ class ServiceCatalog
         $mismatched = array_values(array_filter($required, fn (array $e) => in_array($e['fit'], ['older', 'newer'], true)));
         $verdict    = fn (string $verdict, string $reason) => ['verdict' => $verdict, 'reason' => $reason, 'requires' => $requires, 'current' => $current, 'missing' => $missing, 'mismatched' => $mismatched];
 
-        if (in_array($blockedCode, ['hosting', 'no_release', 'not_registered', 'needs_console_build'], true)) {
+        if (in_array($blockedCode, ['hosting', 'no_release', 'not_registered', 'needs_console_build', 'not_on_cloud', 'not_shipped'], true)) {
             return $verdict('unavailable', $blockedCode);
         }
 
@@ -545,7 +650,7 @@ class ServiceCatalog
      * @param array<int, string>   $localPackages
      * @param bool                 $checkout      whether paid listings can be bought through the service checkout
      *
-     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
+     * @return array{registered: bool, kind: string, checkout: bool, installed: array<string, array<string, mixed>>, licences: array<string, array<string, mixed>>, access: array<string, list<string>>, local_packages: array<int, string>, local_ids: array<int, string>, error: string|null}
      */
     public static function buildState(array $me = [], array $updates = [], array $localPackages = [], bool $registered = false, string $kind = RegistryConfig::KIND_SELF_HOSTED, bool $checkout = false): array
     {
@@ -558,10 +663,16 @@ class ServiceCatalog
         }
 
         $licences = [];
+        $access   = [];
         foreach ((array) ($me['licences'] ?? []) as $licence) {
             $id = is_array($licence) ? static::str(Arr::get($licence, 'extension.id')) : '';
             if ($id === '' || !is_array($licence)) {
                 continue;
+            }
+
+            // The kinds of the active licences, which decide whether a paid listing may be installed (see hasAccess())
+            if (static::isActiveLicence($licence)) {
+                $access[$id][] = static::str($licence['kind'] ?? '');
             }
 
             // Prefer an active paid licence, then a revoked paid one (kept for its state and receipt), then any other
@@ -577,6 +688,7 @@ class ServiceCatalog
             'receipts'       => [],
             'installed'      => $installed,
             'licences'       => $licences,
+            'access'         => $access,
             'local_packages' => array_values(array_filter($localPackages, fn ($name) => is_string($name) && $name !== '')),
             'local_ids'      => [],
             'error'          => null,
@@ -596,6 +708,11 @@ class ServiceCatalog
 
     /**
      * Map one service listing (summary or full) into the console's `registry-extension` shape.
+     *
+     * The console keeps one record per listing and loads lists after a detail (the extension page's "More in this
+     * category" often holds the page's own extension). A key that is in the payload replaces the record's value;
+     * one that is absent leaves it alone. So a list entry carries no `DETAIL_FIELDS` key at all, and `versions` is
+     * a key of its own rather than part of `meta`, which the console replaces whole.
      *
      * @param array<string, mixed> $listing entry from `GET /v1/catalog/extensions[/{slug}]`
      * @param array<string, mixed> $state   from `buildState()`
@@ -628,6 +745,11 @@ class ServiceCatalog
             || count(array_intersect($names, $local)) > 0;
         $isInstalled = $update !== null || $isLocal;
         $isPurchased = $licence !== null && static::isPaidLicence($licence);
+        // The subscription behind the licence, if it was subscribed to: status, plan, renewal or end date
+        $subscription = $licence !== null ? (static::arr($licence['subscription'] ?? null) ?: null) : null;
+        $plans        = static::plans($price);
+        // A grant (or, on a public listing, any active licence) lets the organization install a paid listing it never bought
+        $isLicensed  = $isPurchased || static::hasAccess((array) (static::arr($state['access'] ?? null)[$id] ?? []), static::str(Arr::get($listing, 'visibility')) === 'private');
 
         $installedVersion = $update ? static::str(Arr::get($update, 'installed.version')) : '';
         $updateVersion    = $update ? static::str(Arr::get($update, 'latest.version')) : '';
@@ -644,22 +766,31 @@ class ServiceCatalog
         }
 
         $checkout      = (bool) ($state['checkout'] ?? false);
-        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $names, $latest, $checkout);
-        // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
-        if ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
+        $blocked       = static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $names, $latest, $checkout, ($state['linked'] ?? true) !== false);
+        if (($state['preinstalled'] ?? false) === true) {
+            // A preinstalled image never downloads or builds anything, so a console rebuild is not the question:
+            // the extension can be switched on if the image carries it, and not at all if it does not. That comes
+            // before a licence to buy: nobody should pay for an extension this image cannot run.
+            if (($blocked === null || $blocked['code'] === 'licence_required') && !$isInstalled && !static::shipped($packages, $console, is_array($state['shipped_packages'] ?? null) ? $state['shipped_packages'] : null)) {
+                $blocked = $kind === RegistryConfig::KIND_CLOUD
+                    ? ['code' => 'not_on_cloud', 'reason' => "This extension hasn't been added to Fleetbase Cloud yet."]
+                    : ['code' => 'not_shipped', 'reason' => "This extension isn't included in this Fleetbase installation. Ask whoever runs your Fleetbase to add it."];
+            }
+        } elseif ($blocked === null && (!$isInstalled || $updateVersion !== '') && $console !== null && ($console['can_build'] ?? true) === false
             && static::installMode($packages['npm'], $nextDist, $console) === 'build') {
-            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own."];
+            // Without ready-built console files the install rebuilds the console; say so up front where that can't happen
+            $blocked = ['code' => 'needs_console_build', 'reason' => "This extension needs the console to be rebuilt, which this Fleetbase can't do on its own. Where the console's source is on the API's server, REGISTRY_INSTALLER_CONSOLE_BUILD=true allows it."];
         }
         $blockedReason = $blocked['reason'] ?? null;
 
-        return [
+        $record = [
             'id'                       => $id,
             'uuid'                     => $id,
             'public_id'                => $id,
             'category_uuid'            => $category['id'] ?? null,
             'name'                     => Arr::get($listing, 'name'),
             'subtitle'                 => Arr::get($listing, 'subtitle'),
-            'description'              => Arr::get($listing, 'description', Arr::get($listing, 'subtitle')),
+            'description'              => Arr::get($listing, 'description'),
             'promotional_text'         => Arr::get($listing, 'promotional_text'),
             'fa_icon'                  => Arr::get($listing, 'fa_icon'),
             'icon_url'                 => Arr::get($listing, 'icon_url'),
@@ -680,15 +811,25 @@ class ServiceCatalog
             'sale_price'               => isset($price['sale_amount']) ? static::int($price['sale_amount']) : null,
             'on_sale'                  => (bool) ($price['on_sale'] ?? false),
             'currency'                 => static::str($price['currency'] ?? '') ?: 'USD',
-            'core_extension'           => false,
+            // `one_time` or `subscription` (`free` when free); a subscription's `price` is its first plan, billed every `price_interval`
+            'price_model'              => $isPaid ? ($plans !== [] ? 'subscription' : 'one_time') : 'free',
+            'price_interval'           => $plans[0]['interval'] ?? null,
+            // Each plan (`interval`, `amount`), monthly first, and the free trial before the first charge
+            'plans'                    => $plans,
+            'trial_days'               => $plans !== [] ? static::int($price['trial_days'] ?? 0) : 0,
             'installs_count'           => static::int(Arr::get($listing, 'installs_count', 0)),
             'category_name'            => $category['name'] ?? null,
             'publisher_name'           => Arr::get($listing, 'publisher.name'),
             'current_bundle_version'   => $latest ?: null,
             'category'                 => $category,
             'screenshots'              => static::screenshots(Arr::get($listing, 'screenshots', [])),
+            // Published releases, newest first, for "What's new"
+            'versions'                 => array_values((array) Arr::get($listing, 'versions', [])),
             'is_installed'             => $isInstalled,
             'is_purchased'             => $isPurchased,
+            'is_licensed'              => $isLicensed,
+            // Subscribed and not ended: a trial, a paid period, or a period that ends without renewing
+            'is_subscribed'            => $isPurchased && $subscription !== null && !in_array(static::str($subscription['status'] ?? ''), static::SUBSCRIPTION_ENDED, true),
             'is_author'                => false,
             'is_installable'           => $blockedReason === null,
             'installed_version'        => $installedVersion ?: null,
@@ -714,11 +855,13 @@ class ServiceCatalog
                 'latest_release'         => $release ?: null,
                 'licence'                => $licence,
                 'licence_state'          => static::licenceState($licence),
+                'subscription'           => $subscription,
                 'install_blocked_reason' => $blockedReason,
                 'install_blocked_code'   => $blocked['code'] ?? null,
                 // The plain verdict the console shows first (ready / needs_update / unavailable), the technical ranges behind it.
                 'compatibility'          => static::compatibility($blocked['code'] ?? null, $compat, static::arr($state['versions'] ?? null), $requiredNames),
                 'purchase_available'     => ($blocked['code'] ?? null) === 'licence_required' && $checkout,
+                // Read by consoles from before the top-level `versions`; like it, only the detail sends this.
                 'versions'               => array_values((array) Arr::get($listing, 'versions', [])),
                 // the time estimate in the install and uninstall dialogs: `runtime` (minutes), `build` (a rebuild)
                 'install_mode'           => static::installMode($packages['npm'], $nextDist, $console),
@@ -728,6 +871,19 @@ class ServiceCatalog
             'created_at'               => Arr::get($listing, 'created_at'),
             'updated_at'               => Arr::get($listing, 'updated_at'),
         ];
+
+        // What the listing does not carry is left out, not sent empty (not null, not `[]`, not the subtitle for a
+        // description): an empty value from a list would replace what the detail gave the console.
+        foreach (self::DETAIL_FIELDS as $key => $source) {
+            if (!array_key_exists($source, $listing)) {
+                unset($record[$key]);
+            }
+        }
+        if (!array_key_exists('versions', $listing)) {
+            unset($record['meta']['versions']);
+        }
+
+        return $record;
     }
 
     /**
@@ -947,20 +1103,23 @@ class ServiceCatalog
      *
      * @param array<int, string> $packageNames
      */
-    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false): ?string
+    public static function installBlockedReason(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false): ?string
     {
-        return static::installBlock($registered, $hosting, $kind, $isPaid, $isPurchased, $packageNames, $version, $checkout)['reason'] ?? null;
+        return static::installBlock($registered, $hosting, $kind, $isPaid, $isLicensed, $packageNames, $version, $checkout)['reason'] ?? null;
     }
 
     /**
      * Why this instance cannot install a listing, as a code the console branches on (`not_registered`,
      * `hosting`, `licence_required`, `no_release`) and the sentence it shows, or null when it can.
      *
+     * An instance that registered itself (`$linked` false) installs free extensions; a paid one waits until its owner
+     * confirmed it with the registry, and says so.
+     *
      * @param array<int, string> $packageNames
      *
      * @return array{code: string, reason: string}|null
      */
-    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isPurchased, array $packageNames, string $version, bool $checkout = false): ?array
+    public static function installBlock(bool $registered, string $hosting, string $kind, bool $isPaid, bool $isLicensed, array $packageNames, string $version, bool $checkout = false, bool $linked = true): ?array
     {
         if (!$registered) {
             return ['code' => 'not_registered', 'reason' => 'Register this instance with the registry service to install extensions.'];
@@ -969,10 +1128,14 @@ class ServiceCatalog
         if ($hosting !== 'both' && $hosting !== $kind) {
             return ['code' => 'hosting', 'reason' => $hosting === RegistryConfig::KIND_CLOUD
                 ? 'This extension is only available on Fleetbase Cloud.'
-                : 'This extension is only available on self-hosted instances.'];
+                : 'This extension is only available on self-hosted Fleetbase.'];
         }
 
-        if ($isPaid && !$isPurchased) {
+        if ($isPaid && !$isLicensed && !$linked) {
+            return ['code' => 'licence_required', 'reason' => static::OWNER_UNCONFIRMED_REASON];
+        }
+
+        if ($isPaid && !$isLicensed) {
             return ['code' => 'licence_required', 'reason' => $checkout
                 ? 'Purchase a licence for your organization to install this extension.'
                 : 'Your organization does not hold a licence for this extension. Purchasing through the registry service is not available yet.'];
@@ -990,7 +1153,76 @@ class ServiceCatalog
      */
     public static function isPaidLicence(array $licence): bool
     {
-        return static::isPaidKind($licence) && ($licence['status'] ?? null) === 'active';
+        return static::isPaidKind($licence) && static::isActiveLicence($licence);
+    }
+
+    /**
+     * Whether a licence entitles installs now: active, and not past `expires_at`. A subscription's licence expires
+     * when the subscription ends (after a short grace period) and stays `active` in the registry's records.
+     *
+     * @param array<string, mixed> $licence
+     */
+    public static function isActiveLicence(array $licence): bool
+    {
+        if (($licence['status'] ?? null) !== 'active') {
+            return false;
+        }
+
+        $expires = static::str($licence['expires_at'] ?? '');
+        if ($expires === '') {
+            return true;
+        }
+
+        $time = strtotime($expires);
+
+        return $time === false || $time > time();
+    }
+
+    /**
+     * A subscription price's plans, `[{interval, amount}]` with the monthly plan first; empty for any other price.
+     *
+     * @param array<string, mixed> $price the listing's `price`
+     *
+     * @return array<int, array{interval: string, amount: int}>
+     */
+    public static function plans(array $price): array
+    {
+        if (($price['model'] ?? null) !== 'subscription') {
+            return [];
+        }
+
+        $plans = [];
+        foreach ((array) ($price['plans'] ?? []) as $plan) {
+            $interval = is_array($plan) ? static::str($plan['interval'] ?? '') : '';
+            if (in_array($interval, ['month', 'year'], true) && is_numeric($plan['amount'] ?? null)) {
+                $plans[] = ['interval' => $interval, 'amount' => (int) $plan['amount']];
+            }
+        }
+
+        // A registry that sends only the first plan
+        if ($plans === [] && is_numeric($price['amount'] ?? null)) {
+            $plans[] = ['interval' => static::str($price['interval'] ?? '') === 'year' ? 'year' : 'month', 'amount' => (int) $price['amount']];
+        }
+
+        return $plans;
+    }
+
+    /**
+     * Whether active licences of these kinds let the organization install a paid listing, as the Registry Service
+     * decides it: a paid licence or an access grant always, and on a public listing any active licence (a free one
+     * taken while the listing was free keeps working). The service has the last word: a grant limited to other
+     * instances still lets the service refuse the install.
+     *
+     * @param array<mixed> $kinds the `kind` of each active licence
+     */
+    public static function hasAccess(array $kinds, bool $private = false): bool
+    {
+        $kinds = array_values(array_filter($kinds, fn ($kind) => is_string($kind) && $kind !== ''));
+        if ($kinds === []) {
+            return false;
+        }
+
+        return !$private || array_intersect($kinds, ['paid', 'grant']) !== [];
     }
 
     /**
@@ -1005,7 +1237,8 @@ class ServiceCatalog
 
     /**
      * What the console shows for a licence: `active`, `refunded` (revoked by a refund), `revoked` (dispute,
-     * staff or a reason this bridge does not know), or the service's status as is; null without a licence.
+     * staff or a reason this bridge does not know), `expired` (an ended subscription's), or the service's status as
+     * is; null without a licence.
      *
      * @param array<string, mixed>|null $licence
      */
@@ -1018,6 +1251,11 @@ class ServiceCatalog
 
         if ($status === 'revoked') {
             return static::str($licence['revoked_reason'] ?? '') === 'refunded' ? 'refunded' : 'revoked';
+        }
+
+        // An ended subscription's licence: still `active` in the registry, past its end
+        if ($status === 'active' && !static::isActiveLicence($licence)) {
+            return 'expired';
         }
 
         return $status;
@@ -1034,14 +1272,15 @@ class ServiceCatalog
     }
 
     /**
-     * Catalog listings or none when the service is unreachable, for joins that can degrade to references.
+     * Catalog listings or none when the service is unreachable, for joins that can degrade to references. With the
+     * private listings this instance (on the cloud: this company) may see, which Discover never lists.
      *
      * @return array<int, array<string, mixed>>
      */
     protected static function safeCatalog(RegistryClient $client): array
     {
         try {
-            return $client->allCatalogExtensions();
+            return $client->allCatalogExtensions(RegistryClient::WITH_PRIVATE);
         } catch (RegistryException $e) {
             return [];
         }

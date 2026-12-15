@@ -1,0 +1,12 @@
+{
+    "request": {
+        "method": "PUT",
+        "path": "/v1/instances/me/owner"
+    },
+    "status": 202,
+    "body": {
+        "owner": {
+            "status": "pending"
+        }
+    }
+}

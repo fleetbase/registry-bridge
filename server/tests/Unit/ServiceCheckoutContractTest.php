@@ -36,7 +36,7 @@ test('a started checkout returns the hosted URL and hand-off, sending the contra
 
     $body = $this->service->requestsTo('POST', CHECKOUT_PATH)[0]->data();
     expect($checkout)->toMatchArray(['url' => $open['url'], 'handoff' => $open['handoff'], 'status' => 'open', 'amount' => 2900, 'currency' => 'USD'])
-        ->and($body)->toBe(['extension' => 'acme-route-planner', 'return_url' => 'https://fleet.example.test/extensions?purchase_return=1', 'email' => 'ops@example.test']);
+        ->and($body)->toBe(['extension' => 'acme-route-planner', 'return_url' => 'https://fleet.example.test/extensions?purchase_return=1', 'email' => 'ops@example.test', 'supports' => ['subscriptions']]);
 });
 
 test('the service refusals pass through with their status and message', function (string $fixture, int $status, string $message) {
