@@ -11,15 +11,17 @@
     {{/if}}
     <fieldset class="rb-rail-section">
         <legend class="rb-rail-label">{{t "registry-bridge.store.rail.price"}}</legend>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{not @catalog.pricing}} {{on "change" (fn @catalog.setPricing null)}} />{{t
-                "registry-bridge.store.rail.any"
-            }}</label>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "free"}} {{on "change" (fn @catalog.setPricing "free")}} />{{t
-                "registry-bridge.explore.pricing.free"
-            }}</label>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "paid"}} {{on "change" (fn @catalog.setPricing "paid")}} />{{t
-                "registry-bridge.explore.pricing.paid"
-            }}</label>
+        <div class="rb-seg">
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{not @catalog.pricing}} {{on "change" (fn @catalog.setPricing null)}} />{{t
+                    "registry-bridge.store.rail.any"
+                }}</label>
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "free"}} {{on "change" (fn @catalog.setPricing "free")}} />{{t
+                    "registry-bridge.explore.pricing.free"
+                }}</label>
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "paid"}} {{on "change" (fn @catalog.setPricing "paid")}} />{{t
+                    "registry-bridge.explore.pricing.paid"
+                }}</label>
+        </div>
     </fieldset>
     <nav class="rb-rail-section" aria-label={{t "registry-bridge.store.discover.categories"}} {{did-insert this.revealCurrent}} {{did-update this.revealCurrent @catalog.slug}}>
         <span class="rb-rail-label">{{t "registry-bridge.store.discover.categories"}}</span>

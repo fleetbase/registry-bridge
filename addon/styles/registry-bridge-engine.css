@@ -2604,3 +2604,114 @@ body[data-theme]:has(.fb-canvas) {
 .fb-window-body .rb-breadcrumb {
     display: none;
 }
+
+/* Price as a segmented control (N1). The radios stay: hidden, focusable, and the checked one's label is the
+   raised segment. */
+.rb-seg {
+    display: flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--rb-surface-2);
+    border: 1px solid var(--rb-line);
+}
+
+.rb-rail-section .rb-seg .rb-radio {
+    position: relative;
+    flex: 1;
+    justify-content: center;
+    padding: 4px 0;
+    border-radius: 6px;
+    color: var(--rb-muted);
+}
+
+.rb-seg .rb-radio input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.rb-seg .rb-radio:has(input:checked) {
+    background: var(--rb-surface);
+    color: var(--rb-ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.rb-seg .rb-radio:has(input:focus-visible) {
+    outline: 2px solid var(--rb-primary);
+    outline-offset: 1px;
+}
+
+.fb-window-body .rb-rail-section {
+    padding: 0 6px;
+}
+
+.fb-window-body .rb-rail nav.rb-rail-section {
+    padding: 0;
+}
+
+/* Library lists on the canvas (N3, N4): a header row of column labels, then rows divided by rules across the
+   window instead of a bordered card. The Installed title is the tab's, so the page does not repeat it. */
+.rb-lib-header {
+    min-height: 34px;
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--rb-muted);
+}
+
+.rb-lib-header .rb-lib-col {
+    font-size: 11px;
+}
+
+.fb-window-body .rb-lib-list {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.fb-window-body .rb-lib-row {
+    border-bottom: 0;
+    border-top: 1px solid var(--rb-line);
+}
+
+.fb-window-body .rb-installed-head {
+    display: none;
+}
+
+/* The extension page in its window (N2): the details column runs the window's full height on a subtle ground,
+   ruled off from the page, which scrolls on its own. */
+.fb-window-body .rb-extension-page {
+    height: 100%;
+    padding: 0;
+}
+
+.fb-window-body .rb-extension-layout {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+    height: 100%;
+}
+
+.fb-window-body .rb-extension-main {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 22px 24px 32px;
+    gap: 16px;
+}
+
+.fb-window-body .rb-extension-side {
+    flex: 0 0 336px;
+    max-width: none;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 22px 20px;
+    border-left: 1px solid var(--rb-line);
+    background: var(--rb-surface-2);
+}

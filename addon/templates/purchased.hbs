@@ -32,6 +32,13 @@
         </InfoBlock>
     {{else if this.extensions.length}}
         <div class="rb-lib-list" role="list">
+            <div class="rb-lib-row-main rb-lib-header" aria-hidden="true">
+                <span class="rb-lib-id">{{t "registry-bridge.store.library.columns.extension"}}</span>
+                <span class="rb-lib-col rb-lib-plan">{{t "registry-bridge.store.library.columns.plan"}}</span>
+                <span class="rb-lib-col rb-lib-status">{{t "registry-bridge.store.library.columns.status"}}</span>
+                <span class="rb-lib-col rb-lib-receipt"></span>
+                <span class="rb-lib-actions"></span>
+            </div>
             {{#each this.extensions as |extension|}}
                 <Registry::LibraryRow @extension={{extension}} @variant="purchased" @onChanged={{perform this.load}} />
             {{/each}}

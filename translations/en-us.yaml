@@ -409,6 +409,10 @@ registry-bridge:
       review-updates: Review updates
       removing: Removing…
       receipt: Receipt
+      columns:
+        extension: Extension
+        plan: Plan
+        status: Status
       plan:
         free: Free
         bought: Bought
