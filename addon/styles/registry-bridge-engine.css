@@ -2349,3 +2349,167 @@ body[data-theme='dark'] .rb-banner {
 body.rb-store-open .next-sidebar {
     display: none !important;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Map-Canvas+ (N1–N6): on the canvas the store takes the shell's tokens, so it follows the shell's light and dark
+ * themes and sits in its windows like every other module. On the body so popovers and modals in the wormhole
+ * follow too; body[data-theme] keeps it ahead of the classic dark swap above.
+ * ---------------------------------------------------------------------------------------------------------------- */
+body[data-theme]:has(.fb-canvas) {
+    --rb-surface: var(--fb-surface);
+    --rb-surface-2: var(--fb-subtle);
+    --rb-line: var(--fb-border);
+    --rb-line-strong: color-mix(in srgb, var(--fb-border), var(--fb-text) 14%);
+    --rb-ink: var(--fb-text);
+    --rb-ink-2: color-mix(in srgb, var(--fb-text) 80%, var(--fb-muted));
+    --rb-muted: var(--fb-muted);
+    --rb-primary: var(--fb-accent);
+    --rb-primary-ink: var(--fb-accent-fg);
+    --rb-primary-track: color-mix(in srgb, var(--fb-accent), #000 45%);
+    --rb-secondary-bg: var(--fb-info-subtle);
+    --rb-secondary-ink: var(--fb-info);
+    --rb-link: var(--fb-accent);
+    --rb-ok: var(--fb-ok);
+    --rb-ok-bg: var(--fb-ok-subtle);
+    --rb-ok-line: color-mix(in srgb, var(--fb-ok) 30%, var(--fb-ok-subtle));
+    --rb-warn: var(--fb-warn);
+    --rb-warn-bg: var(--fb-warn-subtle);
+    --rb-warn-line: color-mix(in srgb, var(--fb-warn) 30%, var(--fb-warn-subtle));
+    --rb-bad: var(--fb-critical);
+    --rb-bad-bg: var(--fb-critical-subtle);
+    --rb-bad-line: color-mix(in srgb, var(--fb-critical) 30%, var(--fb-critical-subtle));
+    --rb-verified: var(--fb-accent);
+}
+
+/* The store as a window (N1–N4): the nav is the window's header row, the page scrolls below it, and Discover's
+   rail is a column of its own down the window's left edge. */
+.fb-window-body .rb-store {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--fb-surface);
+}
+
+.fb-window-body .rb-store-nav {
+    position: static;
+    flex: none;
+    flex-wrap: nowrap;
+    height: 56px;
+    padding: 0 16px;
+    gap: 10px;
+    background: var(--fb-surface);
+    border-bottom: 1px solid var(--fb-border);
+}
+
+.fb-window-body .rb-store-tabs {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--fb-subtle);
+    border: 1px solid var(--fb-border);
+}
+
+.fb-window-body .rb-store-tab {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 7px;
+    color: color-mix(in srgb, var(--fb-text) 80%, var(--fb-muted));
+}
+
+.fb-window-body .rb-store-tab:hover {
+    background: transparent;
+    color: var(--fb-text);
+}
+
+.fb-window-body .rb-store-tab.is-current {
+    background: var(--fb-surface);
+    color: var(--fb-text);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.fb-window-body .rb-store-tab-count {
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.fb-window-body .rb-store-tab-count.is-attention {
+    background: var(--fb-danger);
+}
+
+.fb-window-body .rb-store-search {
+    flex: 0 1 300px;
+}
+
+.fb-window-body .rb-store-search input {
+    height: 34px;
+    border-radius: 10px;
+    background: var(--fb-subtle);
+    border-color: var(--fb-border);
+    color: var(--fb-text);
+}
+
+.fb-window-body .rb-store-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.fb-window-body .rb-page {
+    max-width: none;
+    padding: 16px 20px 32px;
+    gap: 16px;
+}
+
+/* Discover and category results: the rail fills the window's height on the left, the shelves scroll beside it. */
+.fb-window-body .rb-category-page {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    height: 100%;
+    padding: 0;
+    gap: 0;
+}
+
+.fb-window-body .rb-rail {
+    flex: 0 0 224px;
+    max-width: none;
+    position: static;
+    max-height: none;
+    padding: 14px 10px;
+    gap: 14px;
+    border-right: 1px solid var(--fb-border);
+    background: var(--fb-surface);
+}
+
+.fb-window-body .rb-rail-link {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+}
+
+.fb-window-body .rb-rail-link:hover {
+    background: var(--fb-subtle);
+}
+
+.fb-window-body .rb-rail-link.is-current,
+.fb-window-body .rb-rail-link.active {
+    background: var(--fb-info-subtle);
+    color: var(--fb-info);
+}
+
+.fb-window-body .rb-category-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 16px 20px 32px;
+}
+
+/* The context bar carries the page's crumbs on the canvas (Registry::ShellContext). */
+.fb-window-body .rb-breadcrumb {
+    display: none;
+}

@@ -220,6 +220,10 @@ registry-bridge:
       default-unavailable: "This extension can't be installed on this Fleetbase."
   store:
     verified: Verified publisher
+    context:
+      paused: Registry paused
+      not-registered: Not registered
+      updates: "{count, plural, one {1 update ready} other {# updates ready}}"
     view:
       label: View
       cards: Cards

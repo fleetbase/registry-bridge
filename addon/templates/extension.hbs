@@ -1,3 +1,4 @@
+<Registry::ShellContext @crumbs={{if this.extension (array this.extension.category_name this.extension.name) (array (t "registry-bridge.store.nav.discover"))}} />
 <div class="rb-page rb-extension-page" data-test-extension-page={{this.extension.slug}}>
     {{#if this.isLoading}}
         <div class="rb-loading" aria-busy="true"><Spinner /></div>
