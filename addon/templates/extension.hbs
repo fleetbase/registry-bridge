@@ -90,6 +90,8 @@
                     </div>
                 </header>
 
+                <Registry::InstallProgress @extension={{this.extension}} />
+
                 {{#if this.failure}}
                     <section class="rb-failure" role="alert" data-test-install-failure>
                         <div class="rb-failure-head">

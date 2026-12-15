@@ -1,0 +1,28 @@
+{{#if this.entry}}
+    <section class="rb-progress" aria-label={{this.title}} data-test-install-progress>
+        <div class="rb-progress-head">
+            <span class="rb-progress-title">{{this.title}}</span>
+            <span class="rb-progress-percent">{{this.percent}}%</span>
+        </div>
+        <div class="rb-progress-track" role="progressbar" aria-label={{this.title}} aria-valuemin="0" aria-valuemax="100" aria-valuenow={{this.percent}}>
+            <span class="rb-progress-fill" style={{this.barStyle}}></span>
+        </div>
+        <ol class="rb-progress-steps">
+            {{#each this.steps as |step|}}
+                <li class="rb-progress-step is-{{step.state}}" aria-current={{if (eq step.state "current") "step"}}>
+                    <span class="rb-progress-dot" aria-hidden="true">
+                        {{#if (eq step.state "done")}}
+                            <FaIcon @icon="check" @size="xs" />
+                        {{else if (eq step.state "current")}}
+                            <span class="rb-job-pill-spinner"></span>
+                        {{else}}
+                            {{step.number}}
+                        {{/if}}
+                    </span>
+                    <span class="rb-progress-label">{{step.label}}</span>
+                </li>
+            {{/each}}
+        </ol>
+        {{#if this.status}}<p class="rb-progress-status" role="status">{{this.status}}</p>{{/if}}
+    </section>
+{{/if}}

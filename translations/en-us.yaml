@@ -394,6 +394,14 @@ registry-bridge:
       installing: Installing {name} · {percent}%
       updating: Updating {name} · {percent}%
       removing: Removing {name} · {percent}%
+    progress:
+      installing: Installing · you can keep working
+      updating: Updating · you can keep working
+      removing: Removing · you can keep working
+    taskbar:
+      installing: Installing {name}
+      updating: Updating {name}
+      removing: Removing {name}
     library:
       installed-title: Installed
       installed-empty: Nothing installed yet. Extensions you install show up here.

@@ -1,5 +1,6 @@
 import Service, { inject as service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
+import { taskbarState } from '@fleetbase/ember-ui/utils/taskbar';
 import InstallerJobTracker, { describeInstallerFailure, installerChannel, jobPercent, jobPhase, technicalStages } from '../utils/installer-job';
 
 /** Remembers a finished job across the reload that mounts the new extension, to say so once the console is back. */
@@ -67,6 +68,34 @@ export default class InstallJobsService extends Service {
 
     set(id, patch) {
         this.jobs = { ...this.jobs, [id]: { ...(this.jobs[id] ?? {}), ...patch } };
+        this.#mirror(id);
+    }
+
+    /** Taskbar chips of the jobs running now (K8), by extension id. */
+    #taskbar = new Map();
+
+    /**
+     * A running job is also a chip in the taskbar with its percent, so its progress stays in sight on any page
+     * (K8); it goes when the job completes or fails.
+     */
+    #mirror(id) {
+        const entry = this.jobs[id];
+        const handle = this.#taskbar.get(id);
+        if (!entry || entry.status !== 'running') {
+            if (handle) {
+                handle.finish();
+                this.#taskbar.delete(id);
+            }
+            return;
+        }
+
+        const verb = entry.action === 'update' ? 'updating' : entry.action === 'uninstall' ? 'removing' : 'installing';
+        const job = { label: this.intl.t(`registry-bridge.store.taskbar.${verb}`, { name: entry.name }), progress: entry.percent ?? 0 };
+        if (handle) {
+            handle.update(job);
+        } else {
+            this.#taskbar.set(id, taskbarState.startJob(`registry-bridge:${id}`, job));
+        }
     }
 
     dismiss(extension) {
