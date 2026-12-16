@@ -61,6 +61,12 @@ export default class RegistryLibraryRowComponent extends Component {
         return this.extension.meta?.licence ?? null;
     }
 
+    /** The organization paid for this extension: a paid licence, or one that came with a purchase. */
+    get hasPaidLicence() {
+        const licence = this.licence;
+        return Boolean(licence) && (licence.kind === 'paid' || Boolean(licence.purchase));
+    }
+
     get subscription() {
         return subscriptionOf(this.extension);
     }
@@ -71,7 +77,9 @@ export default class RegistryLibraryRowComponent extends Component {
         if (this.subscription) {
             return this.subscriptionPlan;
         }
-        if (this.extension.payment_required !== true) {
+        // What the organization bought decides, not today's price: a paid licence stays Bought (or
+        // Renews, Refunded, Revoked) after its extension turns free.
+        if (this.extension.payment_required !== true && !this.hasPaidLicence) {
             return t('free');
         }
         const state = this.extension.meta?.licence_state;
