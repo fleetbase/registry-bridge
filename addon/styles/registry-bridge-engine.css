@@ -3945,3 +3945,89 @@ body[data-theme]:has(.fb-canvas) {
     color: var(--rb-muted);
     cursor: pointer;
 }
+
+/* E9a: the registry connection as settings rows in System admin › Extensions › Registry. */
+.registry-admin-config-url {
+    width: 280px;
+}
+
+.registry-admin-config-code {
+    width: 210px;
+    font-family: var(--fb-font-mono, ui-monospace, monospace);
+    text-transform: uppercase;
+}
+
+.registry-admin-config-email {
+    width: 200px;
+}
+
+.registry-admin-config-url,
+.registry-admin-config-code,
+.registry-admin-config-email {
+    height: 30px;
+    font-size: 12.5px;
+}
+
+.registry-admin-config-result {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 9px 16px;
+    border-top: 1px solid var(--fb-border);
+    font-size: 12px;
+}
+
+.registry-admin-config-line {
+    overflow: hidden;
+    color: var(--fb-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.registry-admin-config-value {
+    flex: none;
+    max-width: 240px;
+    overflow: hidden;
+    color: var(--fb-text);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.registry-admin-config-value code,
+code.registry-admin-config-value {
+    font-family: var(--fb-font-mono, ui-monospace, monospace);
+    font-size: 12px;
+}
+
+.registry-admin-config-muted {
+    color: var(--fb-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.registry-admin-config-danger {
+    height: 26px;
+    padding: 0 6px;
+    border-radius: 6px;
+    color: var(--fb-critical);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.registry-admin-config-danger:hover:not(:disabled) {
+    background-color: var(--fb-critical-subtle);
+}
+
+.registry-admin-config-note {
+    padding: 8px 16px;
+    border-top: 1px solid var(--fb-border);
+    color: var(--fb-muted);
+    font-size: 12px;
+}
+
+.registry-admin-config-note.is-critical {
+    color: var(--fb-critical);
+}
