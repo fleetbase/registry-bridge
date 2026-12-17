@@ -1,5 +1,5 @@
-{{! Discover | Library in the store window's bar (E6c); in place where there is no window bar. }}
-<Layout::Window::Controls @label={{t "registry-bridge.store.nav.label"}} @inPlace={{true}}>
+{{! Discover | Library at the right of the store window's bar, beside Split (E6c); in place where there is no window bar. }}
+<Layout::Window::Controls @label={{t "registry-bridge.store.nav.label"}} @align="end" @inPlace={{true}}>
     <nav class="fb-window-segment rb-store-switch" aria-label={{t "registry-bridge.store.nav.label"}} data-test-store-nav data-window-pin>
         {{#each this.tabs as |tab|}}
             <LinkTo
