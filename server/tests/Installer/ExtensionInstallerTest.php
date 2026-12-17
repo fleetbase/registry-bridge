@@ -457,3 +457,79 @@ test('with reload_octane the installer reloads the Octane workers after an insta
     $update = $sandbox->installer()->run($sandbox->job('update', ['version' => '1.0.1']));
     expect($update['status'])->toBe('completed');
 });
+
+test('an install runs the database migrations after package discovery, before the install is recorded', function () {
+    $sandbox                  = $this->sandbox;
+    $sandbox->configOverrides = ['migrate' => true];
+    $sandbox->release('1.0.0');
+
+    $result = $sandbox->installer()->run($sandbox->job());
+
+    expect($result['status'])->toBe('completed');
+    expect($result['stages'])->toBe(['resolve', 'download', 'snapshot', 'composer', 'engine', 'caches', 'migrate', 'record']);
+    expect($sandbox->runner->commands())->toBe([
+        'composer require acme/widgets-api:1.0.0 --no-interaction --no-progress --no-audit --no-ansi',
+        'php artisan registry:installer-refresh --run=config:clear --run=route:clear --run=view:clear --run=event:clear --run=queue:restart',
+        'php artisan migrate --force --no-interaction',
+    ]);
+    expect(end($sandbox->runner->calls)['cwd'])->toBe($sandbox->api);
+    expect($sandbox->publisher->steps())->toContain('database.migrate');
+    expect($sandbox->recorder->installs)->not->toBe([]);
+});
+
+test('an update runs the migrations too', function () {
+    $sandbox                  = $this->sandbox;
+    $sandbox->configOverrides = ['migrate' => true];
+    $sandbox->release('1.0.0');
+    $sandbox->installer()->run($sandbox->job());
+    $sandbox->release('1.1.0');
+
+    $result = $sandbox->installer()->run($sandbox->job('update', ['id' => 'job-update', 'version' => '1.1.0']));
+
+    expect($result['status'])->toBe('completed');
+    expect($result['stages'])->toContain('migrate');
+    expect(array_count_values($sandbox->runner->commands())['php artisan migrate --force --no-interaction'])->toBe(2);
+});
+
+test('a failed migration fails the job, rolls the files back and records nothing', function () {
+    $sandbox                  = $this->sandbox;
+    $sandbox->configOverrides = ['migrate' => true];
+    $sandbox->release('1.0.0');
+    $before = sandboxState($sandbox);
+    $sandbox->runner->on(['php', 'artisan', 'migrate'], fn () => new ProcessResult(1, 'SQLSTATE[42S01]: Base table or view already exists'));
+
+    $result = $sandbox->installer()->run($sandbox->job());
+
+    expect($result['status'])->toBe('failed');
+    expect($result['failed_stage'])->toBe('migrate');
+    expect($result['step'])->toBe('database.migrate');
+    expect($result['log'])->toContain('SQLSTATE[42S01]: Base table or view already exists');
+    expect($result['rollback']['performed'])->toBeTrue();
+    expect(sandboxState($sandbox))->toBe($before);
+    expect($sandbox->recorder->installs)->toBe([]);
+});
+
+test('a release without a server package and an installer with migrate off skip the migrations', function () {
+    $sandbox                  = $this->sandbox;
+    $sandbox->configOverrides = ['migrate' => true];
+    $sandbox->release('1.0.0', composer: false);
+
+    $engineOnly = $sandbox->installer()->run($sandbox->job());
+
+    expect($engineOnly['stages'])->not->toContain('migrate');
+    expect($sandbox->runner->ran('php artisan migrate --force --no-interaction'))->toBeFalse();
+
+    $other                    = new InstallerSandbox();
+    $other->configOverrides   = ['migrate' => false];
+    $other->release('1.0.0');
+    $off = $other->installer()->run($other->job());
+    $other->cleanup();
+
+    expect($off['stages'])->not->toContain('migrate');
+    expect($other->runner->ran('php artisan migrate --force --no-interaction'))->toBeFalse();
+});
+
+test('the installer runs the migrations unless the config turns them off', function () {
+    expect(Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::fromArray([])->migrate)->toBeTrue()
+        ->and(Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::fromArray(['migrate' => false])->migrate)->toBeFalse();
+});

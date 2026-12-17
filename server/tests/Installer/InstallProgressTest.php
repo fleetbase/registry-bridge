@@ -167,3 +167,15 @@ test('the job log drops colour codes', function () {
 
     expect($log->all())->toBe(['fleetbase/core-api .... DONE']);
 });
+
+test('the migrate stage is planned only with a server package and counts toward finishing', function () {
+    $sandbox = new InstallerSandbox();
+    $server  = $sandbox->release('1.0.0');
+    $engine  = $sandbox->release('2.0.0', composer: false);
+    $sandbox->cleanup();
+
+    expect(InstallProgress::installPlan($server, false, true))->toBe(['resolve', 'download', 'snapshot', 'composer', 'engine', 'caches', 'migrate', 'record'])
+        ->and(InstallProgress::installPlan($server))->not->toContain('migrate')
+        ->and(InstallProgress::installPlan($engine, false, true))->not->toContain('migrate')
+        ->and(InstallProgress::phase('install', 'migrate'))->toBe('finish');
+});

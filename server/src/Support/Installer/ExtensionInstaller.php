@@ -28,6 +28,8 @@ use Fleetbase\RegistryBridge\Support\Installer\Contracts\ReleaseSource;
  *   build     console.build     pnpm build (only without a prebuilt dist)
  *   caches    cache.clear       php artisan config/route/view/event:clear, queue:restart (configurable;
  *                               never cache:clear, which flushes a shared Redis database)
+ *   migrate   database.migrate  php artisan migrate --force, so the extension's tables exist before anyone uses
+ *                               it (only with a server package, and unless `installer.migrate` is off)
  *   record    install.record    the company's install record
  *
  * Uninstall runs resolve, snapshot, the package's removal from the manifest
@@ -131,7 +133,7 @@ class ExtensionInstaller
                     ?? ($release->enginePackage ? $this->manifest()->get($release->enginePackage)['version'] ?? null : null);
             }
 
-            $ctx->plan = InstallProgress::installPlan($release);
+            $ctx->plan = InstallProgress::installPlan($release, false, $this->migrates($release));
 
             $this->reporter->starting($ctx->action, $ctx->extension, $release, $ctx->company, $ctx->user);
             $ctx->reportedStart = true;
@@ -210,12 +212,16 @@ class ExtensionInstaller
                 $this->addEnginePackage($ctx, $release);
             });
             if ($rebuild) {
-                $ctx->plan = InstallProgress::installPlan($release, true);
+                $ctx->plan = InstallProgress::installPlan($release, true, $this->migrates($release));
                 $this->stage($ctx, 'build', 'console.build', fn () => $this->buildConsole($ctx));
             }
         }
 
         $this->stage($ctx, 'caches', 'cache.clear', fn () => $this->refreshApi($ctx, $ctx->discover));
+
+        if ($this->migrates($release)) {
+            $this->stage($ctx, 'migrate', 'database.migrate', fn () => $this->migrate($ctx));
+        }
 
         $this->stage($ctx, 'record', 'install.record', function () use ($ctx, $release) {
             $this->recorder->record($ctx->company, $ctx->extension, $release, [
@@ -470,6 +476,26 @@ class ExtensionInstaller
     private function composer(array $arguments, bool $noScripts = false): array
     {
         return [$this->config->composerBinary, ...$arguments, ...$this->config->composerFlags, ...($noScripts ? ['--no-scripts'] : [])];
+    }
+
+    /**
+     * Whether an install or update of $release runs the database migrations: only a release with a server package
+     * can bring migrations, and `installer.migrate` can turn the step off.
+     */
+    private function migrates(Release $release): bool
+    {
+        return $this->config->migrate && $release->composerPackage !== null;
+    }
+
+    /**
+     * Run the database migrations in a fresh artisan process, after package discovery, so the new package's service
+     * provider is loaded and its migrations are found. Without this an extension's tables only appear at the next
+     * deploy. A failure fails the job and rolls the files back; tables a migration already made stay, and Laravel
+     * skips those migrations when the install is tried again.
+     */
+    private function migrate(InstallContext $ctx): void
+    {
+        $this->exec($ctx, [$this->config->phpBinary, 'artisan', 'migrate', '--force', '--no-interaction'], $this->config->apiPath);
     }
 
     /**

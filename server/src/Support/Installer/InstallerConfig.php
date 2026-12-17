@@ -57,6 +57,8 @@ class InstallerConfig
         // The public URL of the engine files this API serves, when it is not APP_URL plus the route: an API behind a
         // path prefix (https://example.com/api) or the files behind a CDN. No trailing slash; null for the default.
         public readonly ?string $runtimeEnginesFilesUrl = null,
+        // Run `php artisan migrate --force` after installing or updating an extension with a server package.
+        public readonly bool $migrate = true,
     ) {
     }
 
@@ -245,6 +247,7 @@ class InstallerConfig
             batchArtisan: (bool) ($config['batch_artisan'] ?? true),
             consoleBuild: isset($config['console_build']) ? (bool) $config['console_build'] : static::consoleCanBuild($consolePath, $serve),
             runtimeEnginesFilesUrl: $filesUrl === '' ? null : $filesUrl,
+            migrate: (bool) ($config['migrate'] ?? true),
         );
     }
 }
