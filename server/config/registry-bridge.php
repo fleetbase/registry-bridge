@@ -151,6 +151,9 @@ return [
         // Run package discovery, the cache commands and the Octane reload in one artisan process
         // (`registry:installer-refresh`) rather than booting the API once per command.
         'batch_artisan' => Utils::castBoolean(env('REGISTRY_INSTALLER_BATCH_ARTISAN', true)),
+        // Run `php artisan migrate --force` after an install or update with a server package, so the extension's
+        // tables exist straight away instead of at the next deploy. Turn it off where migrations only run in a deploy.
+        'migrate' => Utils::castBoolean(env('REGISTRY_INSTALLER_MIGRATE', true)),
         // Added to every Composer command the installer runs.
         'composer_flags' => Fleetbase\RegistryBridge\Support\Installer\InstallerConfig::DEFAULT_COMPOSER_FLAGS,
         // Refuse a release that has no checksums for its downloads.

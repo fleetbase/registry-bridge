@@ -39,7 +39,7 @@ export const INSTALLER_PHASES = {
  * Technical stages in pipeline order with their labels under
  * `registry-bridge.installer.steps`, for the details view.
  */
-export const INSTALLER_STAGES = ['resolve', 'download', 'snapshot', 'composer', 'engine', 'build', 'caches', 'record'];
+export const INSTALLER_STAGES = ['resolve', 'download', 'snapshot', 'composer', 'engine', 'build', 'caches', 'migrate', 'record'];
 
 export const STAGE_LABELS = {
     resolve: 'resolve',
@@ -49,6 +49,7 @@ export const STAGE_LABELS = {
     engine: 'engine-install',
     build: 'console-build',
     caches: 'cache-clear',
+    migrate: 'database-migrate',
     record: 'record',
 };
 
@@ -66,6 +67,7 @@ export const INSTALLER_STEPS = {
     'engine.uninstall': 'engine-uninstall',
     'console.build': 'console-build',
     'cache.clear': 'cache-clear',
+    'database.migrate': 'database-migrate',
     'install.record': 'record',
     rollback: 'rollback',
 };
@@ -80,6 +82,7 @@ const STEP_STAGES = {
     'engine.uninstall': 'engine',
     'console.build': 'build',
     'cache.clear': 'caches',
+    'database.migrate': 'migrate',
     'install.record': 'record',
 };
 
@@ -103,6 +106,7 @@ export function phaseOfStage(action, stage) {
         case 'snapshot':
             return uninstall ? 'prepare' : 'install';
         case 'caches':
+        case 'migrate':
         case 'record':
             return 'finish';
         default:

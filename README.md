@@ -218,6 +218,7 @@ Stored settings are read per request through a short cache that is cleared whene
 | `REGISTRY_INSTALLER_QUEUE` | `installer` | The queue the jobs go on. |
 | `REGISTRY_INSTALLER_CONNECTION` | the default connection | The queue connection. |
 | `REGISTRY_INSTALLER_CACHE_STORE` | the default store | Holds job records, the queue order and the instance lock. It must be shared by the web and queue processes and support locks (Redis, database, file). |
+| `REGISTRY_INSTALLER_MIGRATE` | `true` | Run `php artisan migrate --force` after installing or updating an extension that has a server package, so its database tables exist straight away instead of at the next deploy. `false` leaves migrations to your deploy. |
 | `REGISTRY_INSTALLER_RELOAD_OCTANE` | `false` | Run `octane:reload` after each job, so Octane's workers load the change. For a worker in the same container as Octane. |
 | `REGISTRY_INSTALLER_CONSOLE_BUILD` | automatic | Whether the installer may rebuild the console for an extension without ready-built console files (or with files this console refuses). Unset: yes when the console's source checkout is on the API's host (a `package.json` at `REGISTRY_INSTALLER_CONSOLE_PATH`, by default `CONSOLE_PATH`), as on a source install, or when `REGISTRY_RUNTIME_ENGINES_BASE_URL` is set; no in the Docker image. When it is off, such an install is refused before anything changes, from the console, `registry:install` and the API alike. |
 | `REGISTRY_INSTALLER_TIMEOUT` | `7200` | Seconds a job may run. |

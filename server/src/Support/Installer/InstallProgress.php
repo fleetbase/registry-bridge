@@ -31,6 +31,7 @@ class InstallProgress
         'engine'   => 10,
         'build'    => 150,
         'caches'   => 20,
+        'migrate'  => 10,
         'record'   => 3,
     ];
 
@@ -59,7 +60,7 @@ class InstallProgress
             'download'                => $uninstall ? 'prepare' : 'download',
             'snapshot'                => $uninstall ? 'prepare' : 'install',
             'composer', 'engine', 'build' => $uninstall ? 'remove' : 'install',
-            'caches', 'record', 'complete' => 'finish',
+            'caches', 'migrate', 'record', 'complete' => 'finish',
             default                   => $uninstall ? 'remove' : 'install',
         };
     }
@@ -73,11 +74,11 @@ class InstallProgress
     }
 
     /**
-     * The stages an install or update of $release runs.
+     * The stages an install or update of $release runs; $migrate when the installer runs the migrations.
      *
      * @return array<int, string>
      */
-    public static function installPlan(Release $release, bool $rebuild = false): array
+    public static function installPlan(Release $release, bool $rebuild = false, bool $migrate = false): array
     {
         return array_values(array_filter([
             'resolve',
@@ -87,6 +88,7 @@ class InstallProgress
             $release->enginePackage !== null ? 'engine' : null,
             $release->enginePackage !== null && $rebuild ? 'build' : null,
             'caches',
+            $migrate && $release->composerPackage !== null ? 'migrate' : null,
             'record',
         ]));
     }

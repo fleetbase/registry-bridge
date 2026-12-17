@@ -87,6 +87,8 @@ class InstallerSandbox
             'console_path'      => $this->console,
             'work_path'         => $this->root . '/work',
             'build_environment' => 'production',
+            // Off here so the command lists in older tests stay as they were; the migrate tests turn it on.
+            'migrate'           => false,
         ], $this->configOverrides));
     }
 
