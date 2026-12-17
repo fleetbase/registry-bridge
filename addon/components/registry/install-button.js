@@ -40,6 +40,11 @@ export default class RegistryInstallButtonComponent extends Component {
         });
     }
 
+    /** Primary blue. `@openPrimary` makes Open primary too, where it is the main action (the extension sheet's header, E3a). */
+    get isPrimary() {
+        return Boolean(this.state.primary || (this.args.openPrimary && this.state.kind === 'open'));
+    }
+
     get size() {
         return ['sm', 'md', 'lg'].includes(this.args.size) ? this.args.size : 'md';
     }

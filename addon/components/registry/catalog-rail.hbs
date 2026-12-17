@@ -5,7 +5,7 @@
             <label class="rb-switch">
                 <input type="checkbox" checked={{if @catalog.compatible true false}} {{on "change" @catalog.toggleCompatible}} data-test-filter-compatible />
                 <span class="rb-switch-track" aria-hidden="true"></span>
-                {{t "registry-bridge.store.filters.compatible-long"}}
+                <span class="rb-switch-label" title={{t "registry-bridge.store.filters.compatible-long"}}>{{t "registry-bridge.store.filters.compatible"}}</span>
             </label>
         </div>
     {{/if}}

@@ -1294,6 +1294,13 @@ body[data-theme='dark'] .rb-featured {
     cursor: pointer;
 }
 
+.rb-switch-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .rb-switch input {
     position: absolute;
     opacity: 0;
@@ -1469,6 +1476,12 @@ body[data-theme='dark'] .rb-featured {
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+/* The column scrolls on the canvas, so what it holds keeps its height: the
+   featured card (overflow: hidden) would otherwise shrink to nothing. */
+.rb-category-main > * {
+    flex-shrink: 0;
 }
 
 .rb-breadcrumb {
@@ -2020,6 +2033,22 @@ body[data-theme='dark'] .rb-job-pill {
 /* Your extensions: Installed, Purchased, Updates (design D) */
 .rb-library {
     max-width: 960px;
+    container: rb-library / inline-size;
+}
+
+/* A narrow window (a split pane, say) drops the columns read least, so every
+   cell keeps to one line without the table scrolling past its ⋯ menus. */
+@container rb-library (max-width: 640px) {
+    .rb-lib-table .rb-col-version,
+    .rb-lib-table .rb-col-receipt {
+        display: none;
+    }
+}
+
+@container rb-library (max-width: 560px) {
+    .rb-lib-table .rb-col-plan {
+        display: none;
+    }
 }
 
 .rb-library-head {
@@ -3149,6 +3178,18 @@ body[data-theme]:has(.fb-canvas) {
     padding: 0 10px;
     border-bottom: 1px solid var(--rb-line);
     vertical-align: middle;
+    white-space: nowrap;
+}
+
+/* One line per cell: a long name or note is cut with an ellipsis, never wrapped. */
+.rb-table .rb-name,
+.rb-table .rb-note-link > span {
+    display: block;
+    min-width: 0;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .rb-table th:first-child,

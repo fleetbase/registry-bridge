@@ -28,7 +28,7 @@
                     {{t "registry-bridge.store.library.removing"}}
                 </span>
             {{else}}
-                <Registry::InstallButton @extension={{this.extension}} @size="md" />
+                <Registry::InstallButton @extension={{this.extension}} @size="md" @openPrimary={{true}} />
                 {{#if this.hasMenu}}
                     <div class="rb-menu-holder" {{on "focusout" this.closeMenu}}>
                         <button
