@@ -252,7 +252,7 @@ export default class ExploreIndexController extends Controller {
     }
 
     @action openRegistryConfig() {
-        return this.hostRouter.transitionTo('console.admin.virtual', 'extension-registry', { queryParams: { view: 'registry-config' } });
+        return this.hostRouter.transitionTo('console.admin.virtual', 'extensions', { queryParams: { view: 'extensions', tab: 'registry' } });
     }
 }
 
