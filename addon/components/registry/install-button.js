@@ -5,7 +5,7 @@ import { htmlSafe } from '@ember/template';
 import { guidFor } from '@ember/object/internals';
 import formatCurrency from '@fleetbase/ember-ui/utils/format-currency';
 import { PERMISSIONS, planOf } from '../../utils/extension-state';
-import { buttonState, openExtensionPage, unavailableKey } from '../../utils/store-model';
+import { buttonState, unavailableKey } from '../../utils/store-model';
 import locateExtension from '../../utils/extension-location';
 
 /**
@@ -27,6 +27,7 @@ export default class RegistryInstallButtonComponent extends Component {
     @service installJobs;
     @service extensionPurchase;
     @service hostRouter;
+    @service extensionPanel;
     @service universe;
 
     hintId = `${guidFor(this)}-hint`;
@@ -62,12 +63,13 @@ export default class RegistryInstallButtonComponent extends Component {
                     // The plan chosen on the listing's page, else its first: "$19/mo", "Subscribe · $19/mo"
                     const plan = planOf(this.args.extension, this.extensionPurchase.intervalFor(this.args.extension)) ?? state.price;
                     const price = t(`per-${plan.interval}`, { price: formatCurrency(plan.amount, state.price.currency) });
-                    return this.size === 'sm' ? price : t(state.price.trialDays > 0 ? 'start-trial' : 'subscribe', { price, days: state.price.trialDays });
+                    // A card or row says "Buy · $29/mo" (E1a); the extension's sheet names the plan.
+                    return this.size === 'sm' ? t('buy', { price }) : t(state.price.trialDays > 0 ? 'start-trial' : 'subscribe', { price, days: state.price.trialDays });
                 }
-                return this.size === 'sm' ? formatCurrency(state.price.amount, state.price.currency) : t('buy', { price: formatCurrency(state.price.amount, state.price.currency) });
+                return t('buy', { price: formatCurrency(state.price.amount, state.price.currency) });
             }
             case 'get':
-                return this.size === 'sm' || !state.price?.free ? t('get') : t('get-free');
+                return state.price?.free ? t('get-free') : t('get');
             case 'unavailable':
                 return t(unavailableKey(this.args.extension));
             default:
@@ -101,14 +103,14 @@ export default class RegistryInstallButtonComponent extends Component {
             case 'update':
                 return this.installJobs.start('update', extension);
             case 'buy':
-                return this.extensionPurchase.purchase(extension);
+                return this.extensionPurchase.startCheckout(extension);
             case 'open': {
                 if (typeof this.args.onOpen === 'function') {
                     return this.args.onOpen(extension);
                 }
                 // Open goes where the extension lives (e.g. Fleet-Ops → Settings → LocoNav), else its page
                 const location = locateExtension(this.universe, extension);
-                return location ? this.hostRouter.transitionTo(location.route, ...location.models, { queryParams: location.queryParams }) : openExtensionPage(this.hostRouter, extension);
+                return location ? this.hostRouter.transitionTo(location.route, ...location.models, { queryParams: location.queryParams }) : this.extensionPanel.open(extension);
             }
         }
     }

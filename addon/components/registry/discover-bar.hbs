@@ -1,0 +1,9 @@
+<div class="rb-toolbar-row" data-test-discover-bar ...attributes>
+    <form class="rb-search" role="search" {{on "submit" this.submit}}>
+        <FaIcon @icon="magnifying-glass" @size="sm" class="rb-search-icon" />
+        <label class="sr-only" for="rb-store-search">{{t "registry-bridge.store.nav.search"}}</label>
+        <input id="rb-store-search" type="search" value={{this.query}} placeholder={{t "registry-bridge.store.nav.search"}} {{on "input" this.input}} data-test-store-search />
+    </form>
+    <span class="rb-spacer"></span>
+    <Registry::ViewToggle @value={{this.storeView.view}} @onChange={{this.setView}} />
+</div>

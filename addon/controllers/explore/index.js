@@ -4,6 +4,7 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { task, all } from 'ember-concurrency';
 import { isVerified } from '../../utils/store-model';
+import { categoryCount } from '../../components/registry/catalog-rail';
 
 export const FACET_PARAMS = ['pricing', 'hosting', 'hide_installed', 'compatible'];
 export const SORTS = ['popular', 'newest', 'updated', 'name'];
@@ -160,7 +161,7 @@ export default class ExploreIndexController extends Controller {
 
     /** The rail: every category; none is current on Discover. */
     get railCategories() {
-        return (this.categories ?? []).map((category) => ({ name: category.name, slug: category.slug, icon: category.icon || 'shapes', current: false }));
+        return (this.categories ?? []).map((category) => ({ name: category.name, slug: category.slug, icon: category.icon || 'shapes', count: categoryCount(category), current: false }));
     }
 
     /** Cards or list, remembered per browser (store-view). */

@@ -3,6 +3,7 @@ registry-bridge:
   common:
     retry: Retry
     close: Close
+    cancel: Cancel
   installer:
     starting: Getting started…
     queued-next: Waiting to start…
@@ -122,6 +123,34 @@ registry-bridge:
     unavailable: Not available here
     not-on-cloud: "Not on Cloud yet"
     subscribed: "Subscribed"
+  checkout:
+    subscribe-title: "Subscribe to {name}"
+    buy-title: "Buy {name}"
+    billed-to: "Billed to {organization} · registry organization"
+    continue: Continue to Stripe
+    opening: Opening Stripe…
+    on-stripe: Paid on Stripe
+    refused: "Can't check out"
+    confirming: Confirming payment with Stripe
+    confirming-body: "Recording the licence for {organization}. Do not close this tab."
+    still-confirming: Still being confirmed
+    steps:
+      label: Checkout steps
+      choose: Choose a plan
+      pay: Pay on Stripe
+      confirm: Confirming
+      ready: Ready
+    facts:
+      plan: Plan
+      trial: Trial
+      trial-value: "{days} days, then {price}"
+      licence: Licence
+      licence-value: "Held by {organization}"
+      cancel: Cancel
+      cancel-value: Any time, runs to the end of the period
+      price: Price
+      reinstall: Reinstall
+      reinstall-value: Any time, at no charge
   purchase:
     title: "Purchase {name}"
     your-organization: your registry organization
@@ -308,6 +337,9 @@ registry-bridge:
     nav:
       label: Extensions
       discover: Discover
+      library: Library
+      all: All
+      search-library: Search your extensions
       installed: Installed
       purchased: Purchased
       updates: Updates
@@ -334,6 +366,7 @@ registry-bridge:
       sort: Sort
     rail:
       all: All extensions
+      more: "{count, plural, one {1 more category} other {# more categories}}"
       show: Show
       price: Price
       any: Any
@@ -342,9 +375,23 @@ registry-bridge:
       title: Updates
       none: Everything is up to date.
       from-to: "{from} → {to}"
-      whats-new: "What's new:"
+      whats-new: "What's new"
       auto: Update automatically
       rest-current: Everything else is up to date.
+      selected: "{count} selected"
+      update-selected: Update selected
+      one-at-a-time: Updates run one at a time.
+      select: "Select {name}"
+      select-all: Select all updates
+      see-notes: See release notes
+      released: "Released {when}"
+      from: "from {version}"
+      earlier: Earlier
+      update-to: "Update to {version}"
+      columns:
+        installed: Installed
+        latest: Latest
+        released: Released
     error: Something went wrong loading your extensions.
     retry: Try again
     page:
@@ -370,10 +417,16 @@ registry-bridge:
         terms: Terms
         source: Source code
       no-links: The publisher hasn't added any links.
+      open-in: "Open in {app}"
+      docs: Docs
+      more-actions: More actions
+      remove-ellipsis: Remove…
       more: More in {category}
       help: Help and links
       facts:
         version: Version
+        version-installed: "{version} installed"
+        price: Price
         updated: Updated
         languages: Languages
         adds-to: Adds to
@@ -402,6 +455,16 @@ registry-bridge:
       installing: Installing {name}
       updating: Updating {name}
       removing: Removing {name}
+    jobs:
+      group: Extension jobs
+      note: You can keep working
+      details: Details
+      reloading: "Done. Reloading the console in 5 seconds…"
+      reload-needed: "Done. Reload the console to start using it."
+      reload-now: Reload now
+      later: Later
+      waiting: "{count, plural, one {Waiting for 1 other installation to finish…} other {Waiting for # other installations to finish…}}"
+      remove-failed: "{name} couldn't be removed"
     library:
       installed-title: Installed
       installed-empty: Nothing installed yet. Extensions you install show up here.
@@ -417,10 +480,24 @@ registry-bridge:
       review-updates: Review updates
       removing: Removing…
       receipt: Receipt
+      details: Details
+      more: "More for {name}"
+      keeps-paid: Removing an extension never cancels what you paid for.
+      no-match: "Nothing matches “{query}”."
+      subscription-cancel-ellipsis: Cancel subscription…
+      empty:
+        all: Nothing installed or bought yet. Extensions you install or buy show up here.
+        installed: Nothing installed yet. Extensions you install show up here.
+        updates: Everything is up to date.
+        purchased: Nothing bought yet.
       columns:
         extension: Extension
         plan: Plan
         status: Status
+        version: Version
+        receipt: Receipt
+        here: Here
+        actions: Actions
       plan:
         free: Free
         bought: Bought

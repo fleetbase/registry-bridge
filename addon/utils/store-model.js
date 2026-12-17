@@ -131,12 +131,6 @@ export function buttonState(extension = {}, { progress = null, canInstall = true
     }
 }
 
-/** Go to an extension's page (the `extension` route), by public id. */
-export function openExtensionPage(router, extension) {
-    const id = extension?.public_id ?? extension?.id ?? extension?.slug;
-    return id ? router.transitionTo('console.extensions.extension', id) : null;
-}
-
 /** An extension's screenshots as a plain array of `{ url }`, whether the record holds an array or a has-many. */
 export function screenshotsOf(extension) {
     const shots = extension?.screenshots;

@@ -6,33 +6,36 @@ import { guidFor } from '@ember/object/internals';
 import { htmlSafe } from '@ember/template';
 import formatDate from '@fleetbase/ember-ui/utils/format-date';
 import { PERMISSIONS, subscriptionOf } from '../../utils/extension-state';
-import { isVerified, openExtensionPage } from '../../utils/store-model';
+import { isVerified } from '../../utils/store-model';
 import locateExtension from '../../utils/extension-location';
 
 /**
- * One row of Your extensions (design D): icon, name and where it lives, the
- * plan, the status, the action (Open, Update, Install) and Remove. Remove
- * opens a small popover on the row that says what stops and what stays;
- * while the uninstall runs the row dims with a thin bar, and a failure stays
- * on the row with Try again.
+ * One row of the Library's table (E6c, E8a): the extension, then in All and Installed its status, plan, version
+ * and receipt, or in Purchased its plan, whether it is installed here and its receipt; then the action (Open,
+ * Update, Install) and the ⋯ menu (Details, Receipt, Cancel or Keep a subscription, Remove…). Remove asks on the
+ * row what stops and what stays; while the uninstall runs the row dims with a thin bar, and a failure stays under
+ * the row with Try again.
  *
- * In Purchased, a subscription's row says when it renews, when its trial or
- * its last period ends, and offers Cancel or Resume.
+ * A subscription's plan says when it renews, when its trial or its last period ends; one whose payment failed is
+ * flagged, with what to do in its tooltip.
  *
  * @argument {Object} extension
- * @argument {String} [variant] installed (default) | purchased
+ * @argument {String} [variant] all (default) | purchased
  * @argument {Function} [onChanged] called after a subscription was cancelled or resumed
  */
 export default class RegistryLibraryRowComponent extends Component {
     @service installJobs;
     @service abilities;
     @service hostRouter;
+    @service extensionPanel;
     @service universe;
     @service intl;
     @service extensionSubscriptions;
     @tracked confirming = false;
+    @tracked menuOpen = false;
 
     popoverId = `${guidFor(this)}-remove`;
+    menuId = `${guidFor(this)}-menu`;
 
     get extension() {
         return this.args.extension ?? {};
@@ -113,7 +116,7 @@ export default class RegistryLibraryRowComponent extends Component {
     /** Cancel or Resume, for users who may buy extensions, in Purchased only. */
     get subscriptionAction() {
         const subscription = this.subscription;
-        if (!this.isPurchasedView || !subscription || !this.extensionSubscriptions.canManage) {
+        if (!subscription || !this.extensionSubscriptions.canManage) {
             return null;
         }
         if (subscription.canCancel) {
@@ -122,12 +125,9 @@ export default class RegistryLibraryRowComponent extends Component {
         return subscription.canResume ? 'resume' : null;
     }
 
-    get subscriptionNote() {
-        const state = this.subscription?.state;
-        if (!this.isPurchasedView || !['past_due', 'ending', 'ended'].includes(state)) {
-            return null;
-        }
-        return { text: this.intl.t(`registry-bridge.store.library.subscription-note.${state}`), warn: state === 'past_due' };
+    /** A subscription whose payment failed: the plan is flagged, with what to do in its tooltip. */
+    get paymentFailed() {
+        return this.subscription?.state === 'past_due' ? this.intl.t('registry-bridge.store.library.subscription-note.past_due') : null;
     }
 
     get isChanging() {
@@ -135,19 +135,40 @@ export default class RegistryLibraryRowComponent extends Component {
     }
 
     @action cancelSubscription() {
+        this.menuOpen = false;
         return this.extensionSubscriptions.cancel(this.extension, this.args.onChanged);
     }
 
     @action resumeSubscription() {
+        this.menuOpen = false;
         return this.extensionSubscriptions.resume(this.extension, this.args.onChanged);
     }
 
+    /** All and Installed: Installed, Update ready or Not installed. */
     get status() {
         const t = (key) => this.intl.t(`registry-bridge.store.library.status.${key}`);
-        if (this.isPurchasedView) {
-            return this.extension.is_installed === true ? { text: t('installed'), tone: 'ok' } : { text: t('not-installed'), tone: 'muted' };
+        if (this.extension.is_installed !== true) {
+            return { text: t('not-installed'), tone: 'neutral' };
         }
-        return this.extension.update_available === true ? { text: t('update'), tone: 'info' } : { text: t('current'), tone: 'ok' };
+        return this.extension.update_available === true ? { text: t('update'), tone: 'info' } : { text: t('installed'), tone: 'ok' };
+    }
+
+    /** Purchased: whether it is installed here, with its version. */
+    get here() {
+        if (this.extension.is_installed !== true) {
+            return { text: this.intl.t('registry-bridge.store.library.status.not-installed'), tone: 'neutral' };
+        }
+        const version = this.extension.installed_version;
+        return { text: version ? this.intl.t('registry-bridge.purchased.status.installed', { version }) : this.intl.t('registry-bridge.store.library.status.installed'), tone: 'ok' };
+    }
+
+    /** The installed version, with the one an update brings: "0.6.2 → 0.7.0"; nothing when not installed. */
+    get version() {
+        const installed = this.extension.is_installed === true ? this.extension.installed_version : null;
+        if (!installed) {
+            return null;
+        }
+        return this.extension.update_available === true && this.extension.latest_version ? `${installed} → ${this.extension.latest_version}` : installed;
     }
 
     get receiptUrl() {
@@ -185,11 +206,23 @@ export default class RegistryLibraryRowComponent extends Component {
     }
 
     @action open() {
-        return openExtensionPage(this.hostRouter, this.extension);
+        this.menuOpen = false;
+        return this.extensionPanel.open(this.extension);
     }
 
-    @action toggleConfirm() {
-        this.confirming = !this.confirming;
+    @action toggleMenu() {
+        this.menuOpen = !this.menuOpen;
+    }
+
+    @action closeMenu(event) {
+        if (!event || !event.currentTarget.contains(event.relatedTarget)) {
+            this.menuOpen = false;
+        }
+    }
+
+    @action askRemove() {
+        this.menuOpen = false;
+        this.confirming = true;
     }
 
     @action closeConfirm() {
@@ -199,6 +232,7 @@ export default class RegistryLibraryRowComponent extends Component {
     @action onKeydown(event) {
         if (event.key === 'Escape') {
             this.confirming = false;
+            this.menuOpen = false;
         }
     }
 

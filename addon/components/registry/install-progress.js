@@ -1,7 +1,6 @@
 import Component from '@glimmer/component';
 import { inject as service } from '@ember/service';
 import { htmlSafe } from '@ember/template';
-import { INSTALLER_PHASES } from '../../utils/installer-job';
 
 /**
  * `Registry::InstallProgress` — an install, update or removal under way, on the extension's page (K8): one bar and
@@ -14,9 +13,10 @@ export default class RegistryInstallProgressComponent extends Component {
     @service installJobs;
     @service intl;
 
+    /** A job under way, or finishing (waiting for the API to come back); a failure and a done job show elsewhere. */
     get entry() {
         const entry = this.installJobs.entryFor(this.args.extension);
-        return entry?.status === 'running' ? entry : null;
+        return entry?.status === 'running' || entry?.status === 'completed' ? entry : null;
     }
 
     get action() {
@@ -36,22 +36,11 @@ export default class RegistryInstallProgressComponent extends Component {
     }
 
     get status() {
-        const phase = this.entry?.phase;
-        return phase && this.intl.exists(`registry-bridge.installer.status.${phase}`) ? this.intl.t(`registry-bridge.installer.status.${phase}`, { name: this.entry.name }) : null;
+        return this.installJobs.statusOf(this.entry);
     }
 
-    /** The steps with where the job is: `{ label, state: 'done' | 'current' | 'todo', number }`. */
+    /** The steps with where the job is (`{ label, state: 'done' | 'current' | 'todo', number }`), as the jobs panel shows them. */
     get steps() {
-        const phases = INSTALLER_PHASES[this.action] ?? INSTALLER_PHASES.install;
-        const current = Math.max(0, phases.indexOf(this.entry?.phase));
-        return phases.map((phase, index) => {
-            // An update's install step is the update itself.
-            const key = this.action === 'update' && phase === 'install' ? 'update' : phase;
-            return {
-                number: index + 1,
-                label: this.intl.t(`registry-bridge.installer.phases.${key}`),
-                state: index < current ? 'done' : index === current ? 'current' : 'todo',
-            };
-        });
+        return this.installJobs.stepsOf(this.entry).map((step, index) => ({ ...step, number: index + 1 }));
     }
 }

@@ -58,17 +58,17 @@ export function checkoutReturnUrl(href, extensionId) {
 }
 
 /**
- * Buying a paid extension (canvas C6) through the Registry Service's hosted
- * Stripe Checkout (`POST ~registry/v1/purchases/checkout`). On return the
- * Finalizing state polls the hand-off until the service's webhook has
- * recorded the licence. A refusal (already licensed, publisher not set up,
- * hosting) is kept in `lastError` for the detail panel to show.
+ * Buying or subscribing to a paid extension (E5b) through the Registry Service's hosted Stripe Checkout
+ * (`POST ~registry/v1/purchases/checkout`), in a checkout sheet stacked over the extension's sheet: Choose a plan,
+ * Pay on Stripe, Confirming, Ready. On the way back from Stripe, Confirming polls the hand-off until the service's
+ * webhook has recorded the licence; then Ready offers Install now, and a payment that did not go through, a
+ * cancelled checkout or one still being confirmed say so with Try again. A refusal (already licensed, publisher not
+ * set up, hosting) is kept in `lastError` for the sheet to show.
  *
- * A listing sold as a subscription is subscribed to the same way, on the plan
- * chosen on its page (`chooseInterval`; the listing's first plan otherwise).
+ * A listing sold as a subscription is subscribed to on the plan chosen in the sheet (`chooseInterval`; the
+ * listing's first plan otherwise).
  */
 export default class ExtensionPurchaseService extends Service {
-    @service modalsManager;
     @service notifications;
     @service fetch;
     @service intl;
@@ -80,6 +80,11 @@ export default class ExtensionPurchaseService extends Service {
     @tracked isStarting = false;
     /** The plan chosen per listing id, `month` or `year` */
     @tracked intervals = {};
+    /**
+     * The checkout sheet (E5b), or null: `{ extension, phase }`, phase `choose`, `finalizing`, `success`, `failed`,
+     * `cancelled` or `processing`, with the outcome once known (receipt, amount, subscription, service status).
+     */
+    @tracked checkout = null;
 
     pollInterval = POLL_INTERVAL;
     pollTimeout = POLL_TIMEOUT;
@@ -98,6 +103,47 @@ export default class ExtensionPurchaseService extends Service {
         const id = extension?.public_id ?? extension?.id;
         if (id) {
             this.intervals = { ...this.intervals, [id]: interval };
+        }
+    }
+
+    /** Buy or Subscribe: the checkout sheet over the extension's sheet, at Choose a plan. */
+    @action async startCheckout(extension) {
+        if (!extension) {
+            return null;
+        }
+        this.lastError = null;
+        const id = extension.public_id ?? extension.id;
+        const current = this.extensionPanel.current;
+        if (!current || (current.public_id ?? current.id) !== id) {
+            await this.extensionPanel.open(extension);
+        }
+        // An extension opened as its page has no sheet to stack on: the checkout opens on its own.
+        this.checkout = { extension: this.extensionPanel.current ?? extension, phase: 'choose' };
+        return this.checkout;
+    }
+
+    @action closeCheckout() {
+        this.checkout = null;
+        this.lastError = null;
+    }
+
+    /** Continue to Stripe, from Choose a plan or Try again. */
+    @action continueCheckout() {
+        const extension = this.checkout?.extension;
+        return extension ? this.purchase(extension) : null;
+    }
+
+    /** Ready's Install now: the checkout closes and the install runs where the extension's sheet shows it. */
+    @action installPurchased() {
+        const extension = this.checkout?.extension;
+        this.checkout = null;
+        return extension ? this.installJobs.start('install', extension) : null;
+    }
+
+    /** Try again after a payment that did not go through or a cancelled checkout: back to Choose a plan. */
+    @action retryCheckout() {
+        if (this.checkout) {
+            this.checkout = { extension: this.checkout.extension, phase: 'choose' };
         }
     }
 
@@ -189,7 +235,8 @@ export default class ExtensionPurchaseService extends Service {
         }
         // The context may still have been loading when Finalizing opened
         await this.registryContext.load();
-        this.modalsManager.setOptions({
+        this.checkout = {
+            ...this.checkout,
             phase,
             extension: refreshed ?? extension,
             organizationName: this.registryContext.organizationName,
@@ -200,67 +247,13 @@ export default class ExtensionPurchaseService extends Service {
             // A subscription checkout: its status (trialing or active), plan and trial end
             mode: result?.mode ?? 'payment',
             subscription: result?.subscription ?? null,
-            ...this.statusButtons(phase),
-        });
+        };
 
         return status;
     }
 
-    statusButtons(phase) {
-        const t = (key) => this.intl.t(`registry-bridge.${key}`);
-        switch (phase) {
-            case 'success':
-                return {
-                    hideFooterActions: false,
-                    acceptButtonText: t('purchase.success.install-now'),
-                    acceptButtonIcon: 'download',
-                    declineButtonText: t('purchase.success.later'),
-                    hideDeclineButton: false,
-                };
-            case 'failed':
-            case 'cancelled':
-                return {
-                    hideFooterActions: false,
-                    acceptButtonText: t('purchase.failed.try-again'),
-                    acceptButtonIcon: 'rotate-right',
-                    declineButtonText: t('common.close'),
-                    hideDeclineButton: false,
-                };
-            case 'processing':
-                return { hideFooterActions: false, acceptButtonText: t('common.close'), acceptButtonIcon: 'check', hideDeclineButton: true };
-            default:
-                return { hideFooterActions: true };
-        }
-    }
-
     showStatus({ phase, extension, handoff = null }) {
-        return this.modalsManager.show('modals/extension-purchase-status', {
-            title: extension ? this.intl.t('registry-bridge.purchase.title', { name: extension.name }) : this.intl.t('registry-bridge.purchase.finalizing.title'),
-            modalClass: 'flb--extension-modal modal-md',
-            modalHeaderClass: 'flb--extension-modal-header',
-            phase,
-            extension,
-            handoff,
-            organizationName: this.registryContext.organizationName,
-            backdropClose: false,
-            closeButton: false,
-            keepOpen: true,
-            ...this.statusButtons(phase),
-            confirm: (modal) => this.onStatusConfirm(modal),
-            decline: (modal) => modal.done(),
-        });
-    }
-
-    async onStatusConfirm(modal) {
-        const phase = modal.getOption('phase');
-        const extension = modal.getOption('extension');
-        await modal.done();
-
-        if (phase === 'success' && extension) {
-            return this.installJobs.start('install', extension);
-        }
-        if ((phase === 'failed' || phase === 'cancelled') && extension) {
-            return this.purchase(extension);
-        }
+        this.checkout = { phase, extension, handoff, organizationName: this.registryContext.organizationName };
+        return this.checkout;
     }
 }

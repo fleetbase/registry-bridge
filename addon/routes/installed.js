@@ -1,27 +1,6 @@
-import Route from '@ember/routing/route';
-import { inject as service } from '@ember/service';
+import LibraryRoute from './library';
 
-export default class InstalledRoute extends Route {
-    @service fetch;
-    @service notifications;
-    @service hostRouter;
-    @service abilities;
-    @service intl;
-
-    beforeModel() {
-        if (this.abilities.cannot('registry-bridge list extension-install')) {
-            this.notifications.warning(this.intl.t('common.unauthorized-access'));
-            return this.hostRouter.transitionTo('console');
-        }
-    }
-
-    /** Loaded by the controller so the page keeps its header and shows a skeleton, an error or the list. */
-    model() {
-        return { load: () => this.fetch.get('registry-extensions/installed', {}, { namespace: '~registry/v1', normalizeToEmberData: true, modelType: 'registry-extension' }) };
-    }
-
-    setupController(controller) {
-        super.setupController(...arguments);
-        controller.load.perform();
-    }
+/** Library › Installed. */
+export default class InstalledRoute extends LibraryRoute {
+    permissions = ['registry-bridge list extension-install'];
 }

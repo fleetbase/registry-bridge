@@ -1,109 +1,157 @@
-<div
-    class="rb-lib-row {{if this.removal 'is-removing'}} {{if this.confirming 'is-confirming'}}"
-    role="listitem"
-    data-test-library-row={{this.extension.slug}}
-    {{on "keydown" this.onKeydown}}
-    ...attributes
->
-    <div class="rb-lib-row-main">
-        <Registry::ExtensionIcon @extension={{this.extension}} @size="sm" />
+{{! template-lint-disable no-invalid-interactive }}
+<tr class="rb-lib-row {{if this.removal 'is-removing'}} {{if (or this.confirming this.menuOpen) 'is-active'}}" data-test-library-row={{this.extension.slug}} {{on "keydown" this.onKeydown}}>
+    <td class="rb-col-extension">
         <div class="rb-lib-id">
+            <Registry::ExtensionIcon @extension={{this.extension}} @size="xs" />
             <button type="button" class="rb-name" {{on "click" this.open}} data-test-extension-name>{{this.extension.name}}</button>
-            {{#if this.removal}}
-                <span class="rb-lib-note is-removing" role="status">{{t "registry-bridge.store.library.removing"}}</span>
-            {{else if this.note}}
-                <span class="rb-lib-note">{{this.note}}</span>
-            {{/if}}
         </div>
-        <span class="rb-lib-col rb-lib-plan">{{this.plan}}</span>
-        <span class="rb-lib-col rb-lib-status is-{{this.status.tone}}">{{this.status.text}}</span>
-        {{#if this.isPurchasedView}}
-            <span class="rb-lib-col rb-lib-receipt">
-                {{#if this.receiptUrl}}
-                    <a href={{this.receiptUrl}} target="_blank" rel="noopener noreferrer" class="rb-link">{{t "registry-bridge.store.library.receipt"}}</a>
-                {{/if}}
-            </span>
+    </td>
+    {{#if this.isPurchasedView}}
+        <td class="rb-col-plan">
+            {{#if this.paymentFailed}}
+                <span class="rb-lib-plan-flag">
+                    <span class="rb-badge is-warn" data-test-plan-flag>{{this.plan}}</span>
+                    <FaIcon @icon="circle-info" @size="xs" class="rb-warn-icon" title={{this.paymentFailed}} aria-label={{this.paymentFailed}} />
+                </span>
+            {{else}}
+                {{this.plan}}
+            {{/if}}
+        </td>
+        <td class="rb-col-here"><span class="rb-badge is-{{this.here.tone}}">{{this.here.text}}</span></td>
+    {{else}}
+        <td class="rb-col-status">
+            {{#if this.removal}}
+                <span class="rb-badge is-info" role="status">{{t "registry-bridge.store.library.removing"}}</span>
+            {{else}}
+                <span class="rb-badge is-{{this.status.tone}}" data-test-library-status>{{this.status.text}}</span>
+            {{/if}}
+        </td>
+        <td class="rb-col-plan">
+            {{#if this.paymentFailed}}
+                <span class="rb-lib-plan-flag">
+                    <span class="rb-badge is-warn" data-test-plan-flag>{{this.plan}}</span>
+                    <FaIcon @icon="circle-info" @size="xs" class="rb-warn-icon" title={{this.paymentFailed}} aria-label={{this.paymentFailed}} />
+                </span>
+            {{else}}
+                {{this.plan}}
+            {{/if}}
+        </td>
+        <td class="rb-col-version rb-mono">{{or this.version "—"}}</td>
+    {{/if}}
+    <td class="rb-col-receipt">
+        {{#if this.receiptUrl}}
+            <a href={{this.receiptUrl}} target="_blank" rel="noopener noreferrer" class="rb-link rb-receipt"><FaIcon @icon="receipt" @size="xs" />{{t
+                    "registry-bridge.store.library.receipt"
+                }}</a>
+        {{else}}
+            <span class="rb-muted">—</span>
         {{/if}}
+    </td>
+    <td class="rb-col-actions">
         <div class="rb-lib-actions">
             {{#unless this.removal}}
                 <Registry::InstallButton @extension={{this.extension}} @size="sm" />
             {{/unless}}
-            {{#if this.canRemove}}
+            <div class="rb-menu-holder" {{on "focusout" this.closeMenu}}>
                 <button
                     type="button"
-                    class="rb-icon-btn is-danger {{if this.confirming 'is-on'}}"
-                    aria-label={{t "registry-bridge.store.library.remove.label" name=this.extension.name}}
-                    aria-expanded={{if this.confirming "true" "false"}}
-                    aria-controls={{this.popoverId}}
+                    class="rb-icon-btn {{if this.menuOpen 'is-on'}}"
+                    aria-label={{t "registry-bridge.store.library.more" name=this.extension.name}}
+                    aria-haspopup="menu"
+                    aria-expanded={{if this.menuOpen "true" "false"}}
+                    aria-controls={{this.menuId}}
                     disabled={{if this.removal true false}}
-                    {{on "click" this.toggleConfirm}}
-                    data-test-library-remove
+                    {{on "click" this.toggleMenu}}
+                    data-test-library-menu
+                ><FaIcon @icon="ellipsis" @size="sm" /></button>
+                {{#if this.menuOpen}}
+                    <div id={{this.menuId}} class="rb-menu" role="menu" {{did-insert this.focusFirst}}>
+                        <button type="button" class="rb-menu-item" role="menuitem" {{on "click" this.open}}><FaIcon @icon="circle-info" @size="xs" />{{t
+                                "registry-bridge.store.library.details"
+                            }}</button>
+                        {{#if this.receiptUrl}}
+                            <a href={{this.receiptUrl}} target="_blank" rel="noopener noreferrer" class="rb-menu-item" role="menuitem"><FaIcon @icon="receipt" @size="xs" />{{t
+                                    "registry-bridge.store.library.receipt"
+                                }}</a>
+                        {{/if}}
+                        {{#if (eq this.subscriptionAction "resume")}}
+                            <button
+                                type="button"
+                                class="rb-menu-item"
+                                role="menuitem"
+                                disabled={{this.isChanging}}
+                                {{on "click" this.resumeSubscription}}
+                                data-test-subscription-resume
+                            ><FaIcon @icon="rotate" @size="xs" />{{t "registry-bridge.store.library.subscription-resume"}}</button>
+                        {{/if}}
+                        {{#if (or (eq this.subscriptionAction "cancel") this.canRemove)}}
+                            <hr class="rb-menu-rule" />
+                        {{/if}}
+                        {{#if (eq this.subscriptionAction "cancel")}}
+                            <button
+                                type="button"
+                                class="rb-menu-item is-danger"
+                                role="menuitem"
+                                disabled={{this.isChanging}}
+                                {{on "click" this.cancelSubscription}}
+                                data-test-subscription-cancel
+                            ><FaIcon @icon="xmark" @size="xs" />{{t "registry-bridge.store.library.subscription-cancel-ellipsis"}}</button>
+                        {{/if}}
+                        {{#if this.canRemove}}
+                            <button type="button" class="rb-menu-item is-danger" role="menuitem" {{on "click" this.askRemove}} data-test-library-remove><FaIcon
+                                    @icon="trash-can"
+                                    @size="xs"
+                                />{{t "registry-bridge.store.page.remove-ellipsis"}}</button>
+                        {{/if}}
+                    </div>
+                {{/if}}
+            </div>
+            {{#if this.confirming}}
+                <div
+                    id={{this.popoverId}}
+                    class="rb-popover"
+                    role="dialog"
+                    aria-label={{t "registry-bridge.store.library.remove.title" name=this.extension.name}}
+                    {{did-insert this.focusFirst}}
+                    data-test-remove-popover
                 >
-                    <FaIcon @icon="trash-can" @size="sm" />
-                </button>
+                    <strong class="rb-popover-title">{{t "registry-bridge.store.library.remove.title" name=this.extension.name}}</strong>
+                    <p class="rb-popover-body">{{this.effect}}</p>
+                    <div class="rb-popover-actions">
+                        <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.closeConfirm}}>{{t "registry-bridge.store.library.remove.keep"}}</button>
+                        <button type="button" class="rb-btn rb-btn-danger" {{on "click" this.remove}} data-test-remove-confirm>{{t "registry-bridge.store.library.remove.confirm"}}</button>
+                    </div>
+                </div>
             {{/if}}
         </div>
-    </div>
-
-    {{#if (or this.subscriptionAction this.subscriptionNote)}}
-        <div class="rb-lib-sub-actions" data-test-subscription-actions>
-            {{#if this.subscriptionNote}}
-                <span class="rb-lib-sub-note {{if this.subscriptionNote.warn 'is-warn'}}" data-test-subscription-note>{{this.subscriptionNote.text}}</span>
-            {{/if}}
-            {{#if (eq this.subscriptionAction "cancel")}}
-                <button type="button" class="rb-link rb-link-danger" disabled={{this.isChanging}} {{on "click" this.cancelSubscription}} data-test-subscription-cancel>{{t
-                        "registry-bridge.store.library.subscription-cancel"
-                    }}</button>
-            {{else if (eq this.subscriptionAction "resume")}}
-                <button type="button" class="rb-link" disabled={{this.isChanging}} {{on "click" this.resumeSubscription}} data-test-subscription-resume>{{t
-                        "registry-bridge.store.library.subscription-resume"
-                    }}</button>
-            {{/if}}
-        </div>
-    {{/if}}
-
-    {{#if this.removal}}
-        <span class="rb-lib-bar" style={{this.barStyle}} aria-hidden="true"></span>
-    {{/if}}
-
-    {{#if this.confirming}}
-        <div
-            id={{this.popoverId}}
-            class="rb-popover"
-            role="dialog"
-            aria-label={{t "registry-bridge.store.library.remove.title" name=this.extension.name}}
-            {{did-insert this.focusFirst}}
-            data-test-remove-popover
-        >
-            <strong class="rb-popover-title">{{t "registry-bridge.store.library.remove.title" name=this.extension.name}}</strong>
-            <p class="rb-popover-body">{{this.effect}}</p>
-            <div class="rb-popover-actions">
-                <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.closeConfirm}}>{{t "registry-bridge.store.library.remove.keep"}}</button>
-                <button type="button" class="rb-btn rb-btn-danger" {{on "click" this.remove}} data-test-remove-confirm>{{t "registry-bridge.store.library.remove.confirm"}}</button>
+        {{#if this.removal}}
+            <span class="rb-lib-bar" style={{this.barStyle}} aria-hidden="true"></span>
+        {{/if}}
+    </td>
+</tr>
+{{#if this.failure}}
+    <tr class="rb-lib-failure-row">
+        <td colspan="6">
+            <div class="rb-lib-failure" role="alert" data-test-remove-failure>
+                <div>
+                    <strong>{{t "registry-bridge.store.library.remove.failed" name=this.extension.name}}</strong>
+                    <span>{{t "registry-bridge.store.library.remove.failed-body"}}</span>
+                </div>
+                <div class="rb-failure-actions">
+                    <button type="button" class="rb-btn rb-btn-light" {{on "click" this.retry}}>{{t "registry-bridge.store.failure.retry"}}</button>
+                    <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.dismiss}}>{{t "registry-bridge.store.failure.dismiss"}}</button>
+                </div>
+                {{#if this.canSeeDetails}}
+                    <details class="rb-failure-details">
+                        <summary>{{t "registry-bridge.store.verdict.details"}}</summary>
+                        {{#if this.failure.failure.message}}<p>{{this.failure.failure.message}}</p>{{/if}}
+                        {{#if this.failure.failure.log.length}}
+                            <pre>{{#each this.failure.failure.log as |line|}}{{line}}
+                                {{/each}}</pre>
+                        {{/if}}
+                    </details>
+                {{/if}}
             </div>
-        </div>
-    {{/if}}
-
-    {{#if this.failure}}
-        <div class="rb-lib-failure" role="alert" data-test-remove-failure>
-            <div>
-                <strong>{{t "registry-bridge.store.library.remove.failed" name=this.extension.name}}</strong>
-                <span>{{t "registry-bridge.store.library.remove.failed-body"}}</span>
-            </div>
-            <div class="rb-failure-actions">
-                <button type="button" class="rb-btn rb-btn-light" {{on "click" this.retry}}>{{t "registry-bridge.store.failure.retry"}}</button>
-                <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.dismiss}}>{{t "registry-bridge.store.failure.dismiss"}}</button>
-            </div>
-            {{#if this.canSeeDetails}}
-                <details class="rb-failure-details">
-                    <summary>{{t "registry-bridge.store.verdict.details"}}</summary>
-                    {{#if this.failure.failure.message}}<p>{{this.failure.failure.message}}</p>{{/if}}
-                    {{#if this.failure.failure.log.length}}
-                        <pre>{{#each this.failure.failure.log as |line|}}{{line}}
-                            {{/each}}</pre>
-                    {{/if}}
-                </details>
-            {{/if}}
-        </div>
-    {{/if}}
-</div>
+        </td>
+    </tr>
+{{/if}}
