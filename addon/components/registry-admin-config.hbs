@@ -1,4 +1,4 @@
-{{! E9a: the registry connection as settings rows (System admin › Extensions › Registry): the service with its test, this instance's registration, and a save bar while the URL is changed. }}
+{{! E9a: the registry connection as settings rows (System admin › Extensions › Registry): the service with its test, this instance's registration, and the page's settings bar while the URL is changed. }}
 <Settings::Section @title={{t "registry-bridge.admin.config.service.title"}} class="registry-admin-config" data-test-registry-config>
     <Settings::Row @label={{t "registry-bridge.admin.config.service.url"}} @sub={{t "registry-bridge.admin.config.service.url-sub"}} @for="registry-service-url">
         <input
@@ -185,19 +185,4 @@
     {{/if}}
 </Settings::Section>
 
-{{#if this.isDirty}}
-    <div class="console-admin-savebar registry-admin-config-savebar" role="status" data-test-registry-savebar>
-        <span class="console-admin-savebar-dot" aria-hidden="true"></span>
-        <span class="console-admin-savebar-text">{{t "registry-bridge.admin.config.unsaved"}}</span>
-        <Button @size="sm" @text={{t "registry-bridge.admin.config.discard"}} @onClick={{this.discard}} @disabled={{this.saveConfigValues.isRunning}} />
-        <Button
-            @size="sm"
-            @type="primary"
-            @icon="check"
-            @text={{t "registry-bridge.admin.config.save"}}
-            @isLoading={{this.saveConfigValues.isRunning}}
-            @onClick={{perform this.saveConfigValues}}
-            data-test-registry-save
-        />
-    </div>
-{{/if}}
+<Settings::Draft @changes={{this.changes}} @onSave={{perform this.saveConfigValues}} @onDiscard={{this.discard}} data-test-registry-draft />

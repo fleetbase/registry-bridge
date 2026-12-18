@@ -83,6 +83,11 @@ export default class RegistryAdminConfigComponent extends Component {
         return (this.serviceUrl ?? '') !== (this.savedServiceUrl ?? '');
     }
 
+    /** What the page's settings bar counts. */
+    get changes() {
+        return this.isDirty ? [this.t('service.url')] : [];
+    }
+
     /** The last test as one line: "registry.fleetbase.io · HTTP 200 · 142 ms · 41 published · token accepted". */
     get testLine() {
         const result = this.testResult;
