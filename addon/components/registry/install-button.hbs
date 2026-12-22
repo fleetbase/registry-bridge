@@ -16,7 +16,7 @@
 {{else}}
     <button
         type="button"
-        class="rb-install-btn rb-install-btn-{{this.size}} {{if this.state.primary 'is-primary' 'is-secondary'}}"
+        class="rb-install-btn rb-install-btn-{{this.size}} {{if this.isPrimary 'is-primary' 'is-secondary'}}"
         disabled={{this.state.disabled}}
         title={{this.hint}}
         aria-describedby={{if this.hint this.hintId}}

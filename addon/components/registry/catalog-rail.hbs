@@ -5,29 +5,32 @@
             <label class="rb-switch">
                 <input type="checkbox" checked={{if @catalog.compatible true false}} {{on "change" @catalog.toggleCompatible}} data-test-filter-compatible />
                 <span class="rb-switch-track" aria-hidden="true"></span>
-                {{t "registry-bridge.store.filters.compatible-long"}}
+                <span class="rb-switch-label" title={{t "registry-bridge.store.filters.compatible-long"}}>{{t "registry-bridge.store.filters.compatible"}}</span>
             </label>
         </div>
     {{/if}}
     <fieldset class="rb-rail-section">
         <legend class="rb-rail-label">{{t "registry-bridge.store.rail.price"}}</legend>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{not @catalog.pricing}} {{on "change" (fn @catalog.setPricing null)}} />{{t
-                "registry-bridge.store.rail.any"
-            }}</label>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "free"}} {{on "change" (fn @catalog.setPricing "free")}} />{{t
-                "registry-bridge.explore.pricing.free"
-            }}</label>
-        <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "paid"}} {{on "change" (fn @catalog.setPricing "paid")}} />{{t
-                "registry-bridge.explore.pricing.paid"
-            }}</label>
+        <div class="rb-seg">
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{not @catalog.pricing}} {{on "change" (fn @catalog.setPricing null)}} />{{t
+                    "registry-bridge.store.rail.any"
+                }}</label>
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "free"}} {{on "change" (fn @catalog.setPricing "free")}} />{{t
+                    "registry-bridge.explore.pricing.free"
+                }}</label>
+            <label class="rb-radio"><input type="radio" name="rb-price" checked={{eq @catalog.pricing "paid"}} {{on "change" (fn @catalog.setPricing "paid")}} />{{t
+                    "registry-bridge.explore.pricing.paid"
+                }}</label>
+        </div>
     </fieldset>
     <nav class="rb-rail-section" aria-label={{t "registry-bridge.store.discover.categories"}} {{did-insert this.revealCurrent}} {{did-update this.revealCurrent @catalog.slug}}>
         <span class="rb-rail-label">{{t "registry-bridge.store.discover.categories"}}</span>
         <LinkTo @route="explore.index" @query={{this.resetQuery}} class="rb-rail-link {{if this.allCurrent 'is-current'}}" data-test-rail-category="all">
             <FaIcon @icon="grip" @fixedWidth={{true}} />
-            {{t "registry-bridge.store.rail.all"}}
+            <span class="rb-rail-text">{{t "registry-bridge.store.rail.all"}}</span>
+            {{#if this.allCount}}<span class="rb-count">{{this.allCount}}</span>{{/if}}
         </LinkTo>
-        {{#each @catalog.railCategories as |category|}}
+        {{#each this.categories as |category|}}
             <LinkTo
                 @route="explore.category"
                 @model={{category.slug}}
@@ -37,7 +40,14 @@
             >
                 <FaIcon @icon={{category.icon}} @fixedWidth={{true}} />
                 <span class="rb-rail-text">{{category.name}}</span>
+                {{#if category.count}}<span class="rb-count">{{category.count}}</span>{{/if}}
             </LinkTo>
         {{/each}}
+        {{#if this.hiddenCount}}
+            <button type="button" class="rb-rail-link rb-rail-more" aria-expanded="false" {{on "click" this.toggleMore}} data-test-rail-more>
+                <FaIcon @icon="chevron-down" @fixedWidth={{true}} />
+                <span class="rb-rail-text">{{t "registry-bridge.store.rail.more" count=this.hiddenCount}}</span>
+            </button>
+        {{/if}}
     </nav>
 </aside>

@@ -3,6 +3,7 @@ registry-bridge:
   common:
     retry: Retry
     close: Close
+    cancel: Cancel
   installer:
     starting: Getting started…
     queued-next: Waiting to start…
@@ -123,6 +124,34 @@ registry-bridge:
     unavailable: Not available here
     not-on-cloud: "Not on Cloud yet"
     subscribed: "Subscribed"
+  checkout:
+    subscribe-title: "Subscribe to {name}"
+    buy-title: "Buy {name}"
+    billed-to: "Billed to {organization} · registry organization"
+    continue: Continue to Stripe
+    opening: Opening Stripe…
+    on-stripe: Paid on Stripe
+    refused: "Can't check out"
+    confirming: Confirming payment with Stripe
+    confirming-body: "Recording the licence for {organization}. Do not close this tab."
+    still-confirming: Still being confirmed
+    steps:
+      label: Checkout steps
+      choose: Choose a plan
+      pay: Pay on Stripe
+      confirm: Confirming
+      ready: Ready
+    facts:
+      plan: Plan
+      trial: Trial
+      trial-value: "{days} days, then {price}"
+      licence: Licence
+      licence-value: "Held by {organization}"
+      cancel: Cancel
+      cancel-value: Any time, runs to the end of the period
+      price: Price
+      reinstall: Reinstall
+      reinstall-value: Any time, at no charge
   purchase:
     title: "Purchase {name}"
     your-organization: your registry organization
@@ -177,6 +206,7 @@ registry-bridge:
         title: Registry Service
         url: Service URL
         url-help: Base URL of the Fleetbase Registry Service. Explore, installs, updates and purchases all go through it.
+        url-sub: Explore, installs and purchases go through it.
       registration:
         title: Instance registration
         help: "A self-hosted Fleetbase registers itself with the registry, without a code. To register it with your registry organization instead, use a one-time code (valid for 15 minutes) from an owner or admin of that organization."
@@ -188,6 +218,18 @@ registry-bridge:
         register: Register this instance
         url-first: Enter the service URL first.
         register-again: "Register again"
+        self-registered: Registered itself, no code.
+        code-registered: Registered with a code from your registry organization.
+        not-registered: Not registered
+        not-registered-sub: Register with a one-time code from your registry organization.
+        auto-help-short: Registers itself, no code needed. A code attaches it to your registry organization.
+        code: Registration code
+        code-sub: "One-time, valid for 15 minutes, from an owner or admin of your registry organization."
+        organization-sub: Owns licences and seats.
+        token-sub: Only the last characters are shown.
+        since: "since {date}"
+        owner-sub: Needed to buy extensions; free ones install without it.
+        owner-first-admin-short: "{email} (first admin)"
         register-again-help: "Paste a new code from your registry organization. This instance keeps its id, installs and licence seats on the service; only its token is replaced."
         cancel: "Cancel"
         auto-help: "This Fleetbase registers itself with the registry: no code needed. It sends its name, URL, versions and a random key; nothing about its users. A code is only for attaching it to a registry organization you already have."
@@ -207,6 +249,11 @@ registry-bridge:
         link-sent-toast: The registry is emailing the confirmation link.
       result:
         connected: Connected to the registry
+        connected-short: Connected
+        failed-short: Not connected
+        published: "{count} published"
+        token-ok: token accepted
+        token-bad: token rejected
         failed: Unable to connect to the registry
         host: Host
         status: HTTP status
@@ -215,8 +262,11 @@ registry-bridge:
         token-accepted: "Accepted ({name}, {organization})"
         token-rejected: Rejected
         ok-toast: "Connected to {host} in {ms} ms."
-      test: Test Connection
-      save: Save Changes
+      test: Test
+      status: Status
+      unsaved: The service URL is changed, not saved.
+      discard: Discard
+      save: Save changes
       saved: Registry configuration saved.
       this-instance: this instance
       registered-toast: "Registered with {host} as {name}."
@@ -259,6 +309,10 @@ registry-bridge:
       default-unavailable: "This extension can't be installed on this Fleetbase."
   store:
     verified: Verified publisher
+    context:
+      paused: Registry paused
+      not-registered: Not registered
+      updates: "{count, plural, one {1 update ready} other {# updates ready}}"
     view:
       label: View
       cards: Cards
@@ -305,6 +359,9 @@ registry-bridge:
     nav:
       label: Extensions
       discover: Discover
+      library: Library
+      all: All
+      search-library: Search your extensions
       installed: Installed
       purchased: Purchased
       updates: Updates
@@ -331,6 +388,7 @@ registry-bridge:
       sort: Sort
     rail:
       all: All extensions
+      more: "{count, plural, one {1 more category} other {# more categories}}"
       show: Show
       price: Price
       any: Any
@@ -339,9 +397,23 @@ registry-bridge:
       title: Updates
       none: Everything is up to date.
       from-to: "{from} → {to}"
-      whats-new: "What's new:"
+      whats-new: "What's new"
       auto: Update automatically
       rest-current: Everything else is up to date.
+      selected: "{count} selected"
+      update-selected: Update selected
+      one-at-a-time: Updates run one at a time.
+      select: "Select {name}"
+      select-all: Select all updates
+      see-notes: See release notes
+      released: "Released {when}"
+      from: "from {version}"
+      earlier: Earlier
+      update-to: "Update to {version}"
+      columns:
+        installed: Installed
+        latest: Latest
+        released: Released
     error: Something went wrong loading your extensions.
     retry: Try again
     page:
@@ -367,10 +439,16 @@ registry-bridge:
         terms: Terms
         source: Source code
       no-links: The publisher hasn't added any links.
+      open-in: "Open in {app}"
+      docs: Docs
+      more-actions: More actions
+      remove-ellipsis: Remove…
       more: More in {category}
       help: Help and links
       facts:
         version: Version
+        version-installed: "{version} installed"
+        price: Price
         updated: Updated
         languages: Languages
         adds-to: Adds to
@@ -391,6 +469,24 @@ registry-bridge:
       installing: Installing {name} · {percent}%
       updating: Updating {name} · {percent}%
       removing: Removing {name} · {percent}%
+    progress:
+      installing: Installing · you can keep working
+      updating: Updating · you can keep working
+      removing: Removing · you can keep working
+    taskbar:
+      installing: Installing {name}
+      updating: Updating {name}
+      removing: Removing {name}
+    jobs:
+      group: Extension jobs
+      note: You can keep working
+      details: Details
+      reloading: "Done. Reloading the console in 5 seconds…"
+      reload-needed: "Done. Reload the console to start using it."
+      reload-now: Reload now
+      later: Later
+      waiting: "{count, plural, one {Waiting for 1 other installation to finish…} other {Waiting for # other installations to finish…}}"
+      remove-failed: "{name} couldn't be removed"
     library:
       installed-title: Installed
       installed-empty: Nothing installed yet. Extensions you install show up here.
@@ -406,6 +502,24 @@ registry-bridge:
       review-updates: Review updates
       removing: Removing…
       receipt: Receipt
+      details: Details
+      more: "More for {name}"
+      keeps-paid: Removing an extension never cancels what you paid for.
+      no-match: "Nothing matches “{query}”."
+      subscription-cancel-ellipsis: Cancel subscription…
+      empty:
+        all: Nothing installed or bought yet. Extensions you install or buy show up here.
+        installed: Nothing installed yet. Extensions you install show up here.
+        updates: Everything is up to date.
+        purchased: Nothing bought yet.
+      columns:
+        extension: Extension
+        plan: Plan
+        status: Status
+        version: Version
+        receipt: Receipt
+        here: Here
+        actions: Actions
       plan:
         free: Free
         bought: Bought

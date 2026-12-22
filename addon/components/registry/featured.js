@@ -2,7 +2,7 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { inject as service } from '@ember/service';
-import { isVerified, openExtensionPage, screenshotsOf } from '../../utils/store-model';
+import { isVerified, screenshotsOf } from '../../utils/store-model';
 
 /**
  * The Discover banner: one featured extension at a time (up to three, with
@@ -12,7 +12,7 @@ import { isVerified, openExtensionPage, screenshotsOf } from '../../utils/store-
  * @argument {Function} [onOpen]
  */
 export default class RegistryFeaturedComponent extends Component {
-    @service hostRouter;
+    @service extensionPanel;
     @tracked index = 0;
 
     get items() {
@@ -47,6 +47,6 @@ export default class RegistryFeaturedComponent extends Component {
         if (typeof this.args.onOpen === 'function') {
             return this.args.onOpen(this.current);
         }
-        return openExtensionPage(this.hostRouter, this.current);
+        return this.extensionPanel.open(this.current);
     }
 }

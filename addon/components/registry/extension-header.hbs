@@ -1,0 +1,91 @@
+{{! template-lint-disable no-invalid-interactive }}
+<div class="rb-detail-head" data-test-extension-header={{this.extension.slug}} {{on "keydown" this.onKeydown}} ...attributes>
+    <Registry::ExtensionIcon @extension={{this.extension}} @size="hd" />
+    <div class="rb-detail-id">
+        <div class="rb-detail-title-row">
+            <h2 id={{@titleId}} class="rb-detail-name">{{this.extension.name}}</h2>
+            {{#if this.badge}}
+                <span class="rb-badge is-{{this.badge.tone}}" data-test-extension-badge>{{this.badge.text}}</span>
+            {{/if}}
+        </div>
+        <p class="rb-detail-meta">
+            {{#if this.publisher}}
+                <span class="rb-publisher">
+                    {{this.publisher}}
+                    {{#if this.verified}}
+                        <FaIcon @icon="circle-check" @size="xs" class="rb-verified" />
+                        <span class="sr-only">{{t "registry-bridge.store.verified"}}</span>
+                    {{/if}}
+                </span>
+            {{/if}}
+            {{#if this.extension.category_name}}<span aria-hidden="true">·</span><span>{{this.extension.category_name}}</span>{{/if}}
+            {{#each this.addsTo as |app|}}<span aria-hidden="true">·</span><span>{{t "registry-bridge.store.page.adds-to" app=app}}</span>{{/each}}
+        </p>
+        <div class="rb-detail-actions">
+            {{#if this.removal}}
+                <span class="rb-removing-pill" role="status" data-test-extension-removing>
+                    <span class="rb-job-pill-spinner" aria-hidden="true"></span>
+                    {{t "registry-bridge.store.library.removing"}}
+                </span>
+            {{else}}
+                <Registry::InstallButton @extension={{this.extension}} @size="md" @openPrimary={{true}} />
+                {{#if this.hasMenu}}
+                    <div class="rb-menu-holder" {{on "focusout" this.closeMenu}}>
+                        <button
+                            type="button"
+                            class="rb-icon-btn is-bordered {{if this.menuOpen 'is-on'}}"
+                            aria-label={{t "registry-bridge.store.page.more-actions"}}
+                            title={{t "registry-bridge.store.page.more-actions"}}
+                            aria-haspopup="menu"
+                            aria-expanded={{if this.menuOpen "true" "false"}}
+                            aria-controls={{this.menuId}}
+                            {{on "click" this.toggleMenu}}
+                            data-test-extension-menu
+                        ><FaIcon @icon="ellipsis" @size="sm" /></button>
+                        {{#if this.menuOpen}}
+                            <div id={{this.menuId}} class="rb-menu" role="menu" {{did-insert this.focusFirst}}>
+                                {{#if this.openInLabel}}
+                                    <button type="button" class="rb-menu-item" role="menuitem" {{on "click" this.openIn}}><FaIcon
+                                            @icon="arrow-up-right-from-square"
+                                            @size="xs"
+                                        />{{this.openInLabel}}</button>
+                                {{/if}}
+                                {{#if this.docsUrl}}
+                                    <a href={{this.docsUrl}} target="_blank" rel="noopener noreferrer" class="rb-menu-item" role="menuitem"><FaIcon @icon="book-open" @size="xs" />{{t
+                                            "registry-bridge.store.page.docs"
+                                        }}</a>
+                                {{/if}}
+                                {{#if this.canRemove}}
+                                    {{#if (or this.openInLabel this.docsUrl)}}<hr class="rb-menu-rule" />{{/if}}
+                                    <button type="button" class="rb-menu-item is-danger" role="menuitem" {{on "click" this.askRemove}} data-test-extension-remove><FaIcon
+                                            @icon="trash-can"
+                                            @size="xs"
+                                        />{{t "registry-bridge.store.page.remove-ellipsis"}}</button>
+                                {{/if}}
+                            </div>
+                        {{/if}}
+                    </div>
+                {{/if}}
+            {{/if}}
+            {{#if this.confirmingRemove}}
+                <div
+                    id={{this.removeId}}
+                    class="rb-popover rb-popover-left"
+                    role="dialog"
+                    aria-label={{t "registry-bridge.store.library.remove.title" name=this.extension.name}}
+                    {{did-insert this.focusFirst}}
+                    data-test-extension-remove-popover
+                >
+                    <strong class="rb-popover-title">{{t "registry-bridge.store.library.remove.title" name=this.extension.name}}</strong>
+                    <p class="rb-popover-body">{{this.removeEffect}}</p>
+                    <div class="rb-popover-actions">
+                        <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.cancelRemove}}>{{t "registry-bridge.store.library.remove.keep"}}</button>
+                        <button type="button" class="rb-btn rb-btn-danger" {{on "click" this.remove}} data-test-extension-remove-confirm>{{t
+                                "registry-bridge.store.library.remove.confirm"
+                            }}</button>
+                    </div>
+                </div>
+            {{/if}}
+        </div>
+    </div>
+</div>

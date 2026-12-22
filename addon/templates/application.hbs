@@ -1,5 +1,9 @@
-<Layout::Section::Container class="rb-store">
+{{! On the canvas the store is a window (N1): Discover | Library sits in its bar, the page scrolls under it. }}
+<Layout::Section::Container class="rb-store" {{window-claim}}>
     <Registry::StoreNav />
     <RegistryMaintenanceBanner />
-    {{outlet}}
+    <div class="rb-store-body">
+        {{outlet}}
+    </div>
 </Layout::Section::Container>
+<Registry::ExtensionSheet />

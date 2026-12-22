@@ -1,78 +1,33 @@
 import Component from '@glimmer/component';
 import { inject as service } from '@ember/service';
-import { tracked } from '@glimmer/tracking';
-import { action } from '@ember/object';
+
+const LIBRARY_ROUTES = ['library', 'installed', 'updates', 'purchased'];
 
 /**
- * The Extensions module's own navigation, on every page: Discover · Installed
- * · Purchased · Updates with their counts, and search. Replaces the module
- * sidebar (the design has none; the application route switches it off).
- * A page can add controls on the right through the block (the view toggle).
+ * The store's two places, Discover and Library (E6c), as a switch in the store window's bar. The extension page
+ * belongs to Discover; Installed, Updates and Purchased are views of the Library, which counts the updates ready.
+ * Replaces the module sidebar (the application route switches it off).
  */
 export default class RegistryStoreNavComponent extends Component {
-    @service hostRouter;
     @service registryContext;
     @service abilities;
-    @service storeView;
-    @service installJobs;
-    @service intl;
-    @tracked draft = null;
+    @service hostRouter;
 
-    /** The cards/list toggle shows where there is a catalog to show: Discover and the category pages. */
-    get showView() {
-        return (this.hostRouter.currentRouteName ?? '').startsWith('console.extensions.explore');
+    get canSeeLibrary() {
+        return this.abilities.can('registry-bridge list extension-install') || this.abilities.can('registry-bridge list extension-purchase');
+    }
+
+    /** Library while one of its views is open, else Discover (the catalog, a category, an extension's page). */
+    get place() {
+        const route = (this.hostRouter.currentRouteName ?? '').replace(/^console\.extensions\./, '').split('.')[0];
+        return LIBRARY_ROUTES.includes(route) ? 'library' : 'discover';
     }
 
     get tabs() {
-        const count = (key) => this.registryContext.countOf(key);
-        const tab = (id, route, permission = null) => ({
-            id,
-            route,
-            // The extension page belongs to Discover
-            currentWhen: id === 'discover' ? 'explore extension' : route,
-            count: id === 'discover' ? null : count(id),
-            visible: permission ? this.abilities.can(permission) : true,
-        });
-
-        return [
-            tab('discover', 'explore'),
-            tab('installed', 'installed', 'registry-bridge list extension-install'),
-            tab('purchased', 'purchased'),
-            tab('updates', 'updates', 'registry-bridge list extension-install'),
-        ].filter((item) => item.visible);
-    }
-
-    /** Running installs and updates, as pills that lead back to the extension's page. */
-    get jobs() {
-        return this.installJobs.running.map((job) => ({
-            ...job,
-            label: this.intl.t(`registry-bridge.store.pill.${job.action === 'update' ? 'updating' : job.action === 'uninstall' ? 'removing' : 'installing'}`, {
-                name: job.name,
-                percent: job.percent ?? 0,
-            }),
-        }));
-    }
-
-    @action openJob(job) {
-        return this.hostRouter.transitionTo('console.extensions.extension', job.id);
-    }
-
-    get query() {
-        return this.draft ?? this.hostRouter.currentRoute?.queryParams?.query ?? '';
-    }
-
-    @action setView(view) {
-        this.storeView.set(view);
-    }
-
-    @action input(event) {
-        this.draft = event.target.value;
-    }
-
-    @action submit(event) {
-        event.preventDefault();
-        const query = (this.draft ?? this.query ?? '').trim();
-        this.draft = null;
-        return this.hostRouter.transitionTo('console.extensions.explore.index', { queryParams: { query: query === '' ? null : query, page: 1 } });
+        const tabs = [{ id: 'discover', route: 'explore', currentWhen: 'explore extension', count: null }];
+        if (this.canSeeLibrary) {
+            tabs.push({ id: 'library', route: 'library', currentWhen: LIBRARY_ROUTES.join(' '), count: this.registryContext.countOf('updates') || null });
+        }
+        return tabs.map((tab) => ({ ...tab, current: tab.id === this.place }));
     }
 }

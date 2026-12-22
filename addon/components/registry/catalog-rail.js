@@ -1,6 +1,16 @@
 import Component from '@glimmer/component';
 import { inject as service } from '@ember/service';
 import { action } from '@ember/object';
+import { tracked } from '@glimmer/tracking';
+
+/** Categories shown before "N more categories" (E1a). */
+export const RAIL_VISIBLE = 10;
+
+/** A category's listing count, from the registry (`meta.extensions_count`), or null. */
+export function categoryCount(category) {
+    const count = Number(category?.meta?.extensions_count);
+    return Number.isFinite(count) && count >= 0 ? count : null;
+}
 
 /**
  * The left rail of Discover and the category pages: "Only what works with my
@@ -13,6 +23,7 @@ import { action } from '@ember/object';
  */
 export default class RegistryCatalogRailComponent extends Component {
     @service registryContext;
+    @tracked expanded = false;
 
     /** "All extensions" goes to Discover with nothing searched, filtered or sorted. */
     resetQuery = { query: null, category: null, pricing: null, hosting: null, hide_installed: null, compatible: null, sort: null, page: 1 };
@@ -46,6 +57,32 @@ export default class RegistryCatalogRailComponent extends Component {
     /** The filter is for someone who runs their own Fleetbase and wants what its version can take. */
     get showCompatible() {
         return !this.registryContext.isCloud;
+    }
+
+    /** The first categories, the current one always among them, until the rest are shown. */
+    get categories() {
+        const all = this.args.catalog?.railCategories ?? [];
+        if (this.expanded || all.length <= RAIL_VISIBLE) {
+            return all;
+        }
+        const shown = all.slice(0, RAIL_VISIBLE);
+        const current = all.find((category, index) => category.current && index >= RAIL_VISIBLE);
+        return current ? [...shown, current] : shown;
+    }
+
+    get hiddenCount() {
+        const all = this.args.catalog?.railCategories ?? [];
+        return this.expanded ? 0 : all.length - this.categories.length;
+    }
+
+    /** Every listing: the categories' counts added up, when the registry sends them. */
+    get allCount() {
+        const counts = (this.args.catalog?.railCategories ?? []).map((category) => category.count);
+        return counts.length && counts.every((count) => count !== null && count !== undefined) ? counts.reduce((sum, count) => sum + count, 0) : null;
+    }
+
+    @action toggleMore() {
+        this.expanded = !this.expanded;
     }
 
     /** On Discover (no category in the URL) "All extensions" is the current item. */

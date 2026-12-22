@@ -1,4 +1,6 @@
-import InstalledRoute from './installed';
+import LibraryRoute from './library';
 
-/** Updates: the installed extensions that have a newer release (the Installed list, filtered). */
-export default class UpdatesRoute extends InstalledRoute {}
+/** Library › Updates: the installed extensions, those with a newer release first (E7b). */
+export default class UpdatesRoute extends LibraryRoute {
+    permissions = ['registry-bridge list extension-install'];
+}

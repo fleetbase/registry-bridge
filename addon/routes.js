@@ -1,6 +1,7 @@
 import buildRoutes from 'ember-engines/routes';
 
 export default buildRoutes(function () {
+    this.route('library');
     this.route('installed');
     this.route('purchased');
     this.route('updates');
