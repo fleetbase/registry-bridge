@@ -1,0 +1,131 @@
+<div class="rb-updates" data-test-updates-table>
+    {{#if this.selectable.length}}
+        <div class="rb-toolbar-row is-selection">
+            <strong>{{t "registry-bridge.store.updates.selected" count=this.selected.length}}</strong>
+            {{#if this.canUpdate}}
+                <button type="button" class="rb-btn rb-btn-primary rb-btn-sm" disabled={{not this.selected.length}} {{on "click" this.updateSelected}} data-test-update-selected>
+                    <FaIcon @icon="rotate" @size="xs" />{{t "registry-bridge.store.updates.update-selected"}}
+                </button>
+            {{/if}}
+            <span class="rb-spacer"></span>
+            <span class="rb-muted rb-xs">{{t "registry-bridge.store.updates.one-at-a-time"}}</span>
+        </div>
+    {{/if}}
+    <table class="rb-table">
+        <thead>
+            <tr>
+                <th scope="col" class="rb-col-check">
+                    {{#if this.selectable.length}}
+                        <input type="checkbox" class="rb-check" checked={{this.allSelected}} aria-label={{t "registry-bridge.store.updates.select-all"}} {{on "change" this.toggleAll}} />
+                    {{/if}}
+                </th>
+                <th scope="col">{{t "registry-bridge.store.library.columns.extension"}}</th>
+                <th scope="col">{{t "registry-bridge.store.updates.columns.installed"}}</th>
+                <th scope="col">{{t "registry-bridge.store.updates.columns.latest"}}</th>
+                <th scope="col">{{t "registry-bridge.store.updates.columns.released"}}</th>
+                <th scope="col">{{t "registry-bridge.store.updates.whats-new"}}</th>
+                <th scope="col">{{t "registry-bridge.installed.auto-update.label"}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#each this.rows key="id" as |row|}}
+                <tr class="rb-update-row {{if row.selected 'is-selected'}} {{if (eq this.notes.extension.id row.id) 'is-open'}}" data-test-update-row={{row.extension.slug}}>
+                    <td class="rb-col-check">
+                        {{#if row.hasUpdate}}
+                            <input
+                                type="checkbox"
+                                class="rb-check"
+                                checked={{row.selected}}
+                                disabled={{row.running}}
+                                aria-label={{t "registry-bridge.store.updates.select" name=row.extension.name}}
+                                {{on "change" (fn this.toggle row)}}
+                            />
+                        {{/if}}
+                    </td>
+                    <td>
+                        <div class="rb-lib-id">
+                            <Registry::ExtensionIcon @extension={{row.extension}} @size="xs" />
+                            <button type="button" class="rb-name" {{on "click" (fn this.openNotes row)}} data-test-update-notes>{{row.extension.name}}</button>
+                        </div>
+                    </td>
+                    <td class="rb-mono">{{or row.extension.installed_version "—"}}</td>
+                    <td class="rb-mono">
+                        {{#if row.hasUpdate}}<strong>{{row.extension.latest_version}}</strong>{{else}}<span class="rb-muted">{{or
+                                    row.extension.latest_version
+                                    row.extension.installed_version
+                                }}</span>{{/if}}
+                    </td>
+                    <td>{{or row.released "—"}}</td>
+                    <td class="rb-col-note">
+                        {{#if row.running}}
+                            <Registry::InstallButton @extension={{row.extension}} @size="sm" />
+                        {{else if row.hasUpdate}}
+                            <button type="button" class="rb-note-link" {{on "click" (fn this.openNotes row)}}>
+                                <span>{{or row.note (t "registry-bridge.store.updates.see-notes")}}</span>
+                                <FaIcon @icon="chevron-right" @size="xs" />
+                            </button>
+                        {{else}}
+                            <span class="rb-badge is-ok">{{t "registry-bridge.store.library.status.current"}}</span>
+                        {{/if}}
+                    </td>
+                    <td><Cell::AutoUpdatePolicy @row={{row.extension}} /></td>
+                </tr>
+            {{else}}
+                <tr class="rb-table-none">
+                    <td colspan="7">{{t "registry-bridge.store.library.no-match" query=@query}}</td>
+                </tr>
+            {{/each}}
+        </tbody>
+    </table>
+</div>
+
+{{#if this.notes}}
+    <Sheet @title={{this.notes.title}} @width={{420}} @onClose={{this.closeNotes}} class="rb-notes-sheet" data-test-update-notes-sheet>
+        <:header as |sheet|>
+            <div class="rb-checkout-head">
+                <Registry::ExtensionIcon @extension={{this.notes.extension}} @size="sm" />
+                <div class="rb-checkout-id">
+                    <h2 id={{sheet.titleId}} class="rb-detail-name">{{this.notes.title}}</h2>
+                    <span class="rb-detail-meta">
+                        {{#if this.notes.released}}{{t "registry-bridge.store.updates.released" when=this.notes.released}} · {{/if}}{{t
+                            "registry-bridge.store.updates.from"
+                            version=this.notes.extension.installed_version
+                        }}
+                    </span>
+                </div>
+            </div>
+        </:header>
+        <:body>
+            <div class="rb-notes">
+                <span class="rb-label">{{t "registry-bridge.store.updates.whats-new"}}</span>
+                {{#if this.notes.lines.length}}
+                    <ul class="rb-plus-list">
+                        {{#each this.notes.lines as |line|}}<li>{{line}}</li>{{/each}}
+                    </ul>
+                {{else}}
+                    <p class="rb-muted">{{t "registry-bridge.store.page.no-notes"}}</p>
+                {{/if}}
+                {{#if this.notes.earlier.length}}
+                    <hr class="rb-rule" />
+                    <span class="rb-label">{{t "registry-bridge.store.updates.earlier"}}</span>
+                    <ul class="rb-version-list">
+                        {{#each this.notes.earlier as |release|}}
+                            <li><span class="rb-mono">{{release.version}}</span><span class="rb-muted">{{format-date-fns release.published_at "d MMM"}}</span></li>
+                        {{/each}}
+                    </ul>
+                {{/if}}
+            </div>
+        </:body>
+        <:footer>
+            <div class="rb-sheet-foot">
+                <span class="rb-spacer"></span>
+                {{#if (and this.notes.hasUpdate this.canUpdate)}}
+                    <button type="button" class="rb-btn rb-btn-primary" disabled={{this.notes.running}} {{on "click" this.updateFromNotes}} data-test-update-from-notes>{{t
+                            "registry-bridge.store.updates.update-to"
+                            version=this.notes.extension.latest_version
+                        }}</button>
+                {{/if}}
+            </div>
+        </:footer>
+    </Sheet>
+{{/if}}

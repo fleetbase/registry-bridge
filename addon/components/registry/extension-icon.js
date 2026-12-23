@@ -5,15 +5,15 @@ import { htmlSafe } from '@ember/template';
 import { monogram } from '../../utils/store-model';
 import { DEFAULT_EXTENSION_ICON } from '../../models/registry-extension';
 
-/** Pixel sizes for `@size`: row 32, tile 44, featured 64, extension page 104. */
-const SIZES = { xs: 28, sm: 32, md: 44, lg: 64, xl: 104 };
+/** Pixel sizes for `@size`: row 28 or 32, tile 44, sheet header 52, featured 64, extension page 104. */
+const SIZES = { xs: 28, sm: 32, md: 44, hd: 52, lg: 64, xl: 104 };
 
 /**
  * An extension's icon: its uploaded image, or a coloured monogram when it has
  * none (or the image fails to load), so every extension has a recognisable mark.
  *
  * @argument {Object} extension
- * @argument {String} [size] xs | sm | md | lg | xl (default md)
+ * @argument {String} [size] xs | sm | md | hd | lg | xl (default md)
  */
 export default class RegistryExtensionIconComponent extends Component {
     @tracked failed = false;

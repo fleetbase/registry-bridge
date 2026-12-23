@@ -1,5 +1,6 @@
 import ExploreIndexController from './index';
 import { tracked } from '@glimmer/tracking';
+import { categoryCount } from '../../components/registry/catalog-rail';
 
 /**
  * One category (design B + D): the rail with every category and the filters,
@@ -34,6 +35,7 @@ export default class ExploreCategoryController extends ExploreIndexController {
             name: category.name,
             slug: category.slug,
             icon: category.icon || 'shapes',
+            count: categoryCount(category),
             current: category.slug === this.slug || category.id === this.slug,
         }));
     }

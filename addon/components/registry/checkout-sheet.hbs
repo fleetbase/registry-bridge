@@ -1,0 +1,107 @@
+<Sheet
+    @title={{this.title}}
+    @width={{520}}
+    @onClose={{if this.canClose this.close}}
+    @stackIndex={{@stackIndex}}
+    @stackSize={{@stackSize}}
+    class="rb-checkout-sheet"
+    data-test-checkout-sheet={{this.phase}}
+>
+    <:header as |sheet|>
+        <div class="rb-checkout-head">
+            <span class="rb-checkout-tile" aria-hidden="true"><FaIcon @icon={{if this.isSubscription "rotate" "credit-card"}} /></span>
+            <div class="rb-checkout-id">
+                <h2 id={{sheet.titleId}} class="rb-detail-name">{{this.title}}</h2>
+                <span class="rb-detail-meta">{{t "registry-bridge.checkout.billed-to" organization=this.organization}}</span>
+            </div>
+        </div>
+    </:header>
+    <:body>
+        <div class="rb-checkout">
+            <ol class="rb-steps" aria-label={{t "registry-bridge.checkout.steps.label"}}>
+                {{#each this.steps as |step|}}
+                    <li class="rb-step is-{{step.state}}" aria-current={{if (eq step.state "current") "step"}}>
+                        <span class="rb-step-dot" aria-hidden="true">
+                            {{#if (eq step.state "done")}}
+                                <FaIcon @icon="check" @size="xs" />
+                            {{else if (eq step.state "failed")}}
+                                <FaIcon @icon="xmark" @size="xs" />
+                            {{else}}
+                                {{step.number}}
+                            {{/if}}
+                        </span>
+                        <span>{{step.label}}</span>
+                    </li>
+                {{/each}}
+            </ol>
+
+            {{#if (eq this.phase "choose")}}
+                {{#if this.plans.length}}
+                    <div class="rb-plan-options" role="radiogroup" aria-label={{t "registry-bridge.store.plans.label"}} data-test-plan-picker>
+                        {{#each this.plans as |plan|}}
+                            <label class="rb-plan-option {{if plan.checked 'is-on'}}" data-test-plan={{plan.interval}}>
+                                <input type="radio" name="rb-checkout-plan" value={{plan.interval}} checked={{plan.checked}} {{on "change" (fn this.choose plan.interval)}} />
+                                <span class="rb-plan-label">{{plan.label}}</span>
+                                <span class="rb-plan-price">{{plan.price}}</span>
+                                {{#if plan.saving}}<span class="rb-plan-saving">{{plan.saving}}</span>{{/if}}
+                            </label>
+                        {{/each}}
+                    </div>
+                {{/if}}
+                {{#if this.error}}
+                    <div class="rb-checkout-card is-critical" role="alert" data-test-checkout-error>
+                        <span class="rb-badge is-critical">{{t "registry-bridge.checkout.refused"}}</span>
+                        <span class="rb-muted">{{this.error}}</span>
+                    </div>
+                {{/if}}
+            {{else if this.outcome}}
+                <div class="rb-checkout-card is-{{this.outcome.tone}}" role={{if this.stopped "alert" "status"}} aria-live="polite" data-test-checkout-outcome>
+                    {{#if this.outcome.progress}}
+                        <span class="rb-pb is-working"><span class="rb-pb-fill"></span><span class="rb-pb-label">{{this.outcome.badge}}</span></span>
+                    {{else}}
+                        <span class="rb-badge is-{{this.outcome.tone}}">{{this.outcome.badge}}</span>
+                    {{/if}}
+                    <strong>{{this.outcome.title}}</strong>
+                    <span class="rb-muted">{{this.outcome.body}}</span>
+                    {{#if this.amountText}}<span class="rb-muted" data-test-purchase-amount>{{this.amountText}}</span>{{/if}}
+                    {{#if this.checkout.receiptUrl}}
+                        <a href={{this.checkout.receiptUrl}} target="_blank" rel="noopener noreferrer" class="rb-link">{{t "registry-bridge.purchase.success.receipt"}}</a>
+                    {{/if}}
+                </div>
+            {{/if}}
+
+            <dl class="rb-facts">
+                {{#each this.facts as |fact|}}
+                    <div><dt>{{fact.label}}</dt><dd>{{fact.value}}</dd></div>
+                {{/each}}
+            </dl>
+        </div>
+    </:body>
+    <:footer>
+        <div class="rb-sheet-foot">
+            <span class="rb-muted rb-sheet-foot-note"><FaIcon @icon="lock" @size="xs" /> {{t "registry-bridge.checkout.on-stripe"}}</span>
+            {{#if (eq this.phase "choose")}}
+                <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.close}}>{{t "registry-bridge.common.cancel"}}</button>
+                <button
+                    type="button"
+                    class="rb-btn rb-btn-primary"
+                    disabled={{this.extensionPurchase.isStarting}}
+                    {{on "click" this.extensionPurchase.continueCheckout}}
+                    data-test-checkout-continue
+                >{{if this.extensionPurchase.isStarting (t "registry-bridge.checkout.opening") (t "registry-bridge.checkout.continue")}}</button>
+            {{else if (eq this.phase "success")}}
+                <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.close}}>{{t "registry-bridge.purchase.success.later"}}</button>
+                <button type="button" class="rb-btn rb-btn-primary" {{on "click" this.extensionPurchase.installPurchased}} data-test-checkout-install>{{t
+                        "registry-bridge.purchase.success.install-now"
+                    }}</button>
+            {{else if this.stopped}}
+                <button type="button" class="rb-btn rb-btn-ghost" {{on "click" this.close}}>{{t "registry-bridge.common.close"}}</button>
+                <button type="button" class="rb-btn rb-btn-primary" {{on "click" this.extensionPurchase.retryCheckout}} data-test-checkout-retry>{{t
+                        "registry-bridge.purchase.failed.try-again"
+                    }}</button>
+            {{else}}
+                <button type="button" class="rb-btn rb-btn-light" disabled={{not this.canClose}} {{on "click" this.close}}>{{t "registry-bridge.common.close"}}</button>
+            {{/if}}
+        </div>
+    </:footer>
+</Sheet>

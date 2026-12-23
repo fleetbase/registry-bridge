@@ -78,6 +78,64 @@ export default class RegistryAdminConfigComponent extends Component {
         return !this.isBusy && Boolean(this.serviceUrl) && Boolean(this.registrationCode && this.registrationCode.trim());
     }
 
+    /** The service URL as typed differs from the saved one: the save bar shows. */
+    get isDirty() {
+        return (this.serviceUrl ?? '') !== (this.savedServiceUrl ?? '');
+    }
+
+    /** What the page's settings bar counts. */
+    get changes() {
+        return this.isDirty ? [this.t('service.url')] : [];
+    }
+
+    /** The last test as one line: "registry.fleetbase.io · HTTP 200 · 142 ms · 41 published · token accepted". */
+    get testLine() {
+        const result = this.testResult;
+        if (!result) {
+            return '';
+        }
+        const parts = [result.host, result.status ? `HTTP ${result.status}` : null, result.latency_ms !== undefined && result.latency_ms !== null ? `${result.latency_ms} ms` : null];
+        if (result.extension_count !== undefined && result.extension_count !== null) {
+            parts.push(this.t('result.published', { count: result.extension_count }));
+        }
+        if (result.instance) {
+            parts.push(result.instance.ok ? this.t('result.token-ok') : this.t('result.token-bad'));
+        }
+        if (result.error) {
+            parts.push(result.error);
+        }
+        return parts.filter(Boolean).join(' · ');
+    }
+
+    /** "inst_8f2a91…c41": the start and end of the instance id. */
+    get shortInstanceId() {
+        const id = String(this.instance?.id ?? '');
+        return id.length > 14 ? `${id.slice(0, 9)}…${id.slice(-3)}` : id;
+    }
+
+    get registeredOn() {
+        const date = new Date(this.instance?.registered_at);
+        return Number.isNaN(date.getTime()) ? this.instance?.registered_at : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    @action setServiceUrl(event) {
+        this.serviceUrl = event.target.value;
+        this.testResult = null;
+    }
+
+    @action setRegistrationCode(event) {
+        this.registrationCode = event.target.value;
+    }
+
+    @action setOwnerEmail(event) {
+        this.ownerEmail = event.target.value;
+    }
+
+    @action discard() {
+        this.serviceUrl = this.savedServiceUrl;
+        this.testResult = null;
+    }
+
     /** Where this console is served; the service only returns buyers from checkout to this host. */
     get consoleOrigin() {
         return window.location.origin;

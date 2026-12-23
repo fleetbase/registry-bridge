@@ -1,4 +1,4 @@
-import { MenuItem, ExtensionComponent } from '@fleetbase/ember-core/contracts';
+import { ExtensionComponent } from '@fleetbase/ember-core/contracts';
 
 export default {
     setupExtension(app, universe) {
@@ -33,19 +33,10 @@ export default {
             ],
         });
 
-        // Register admin controls. Review and publishing moved to the publisher website (registry staff console).
-        menuService.registerAdminMenuPanel(
-            'Extensions Registry',
-            [
-                new MenuItem({
-                    title: 'Registry Config',
-                    icon: 'gear',
-                    component: new ExtensionComponent('@fleetbase/registry-bridge-engine', 'registry-admin-config'),
-                }),
-            ],
-            {
-                slug: 'extension-registry',
-            }
-        );
+        // System admin (SH1): the registry connection is the Extensions hub's second tab. Review and publishing
+        // moved to the publisher website (registry staff console).
+        universe
+            .getService('registry')
+            .registerRenderableComponent('console:admin:extensions:registry', new ExtensionComponent('@fleetbase/registry-bridge-engine', 'registry-admin-config'));
     },
 };

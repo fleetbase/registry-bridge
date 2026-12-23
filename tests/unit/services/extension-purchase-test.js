@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { setupTest, CurrentUserStub, ModalsManagerStub, NotificationsStub, StubFetchService } from 'dummy/tests/helpers';
+import { setupTest, CurrentUserStub, NotificationsStub, StubFetchService } from 'dummy/tests/helpers';
 import Service from '@ember/service';
 import { HANDOFF_STORAGE_KEY, checkoutReturnUrl } from '@fleetbase/registry-bridge-engine/services/extension-purchase';
 
@@ -12,6 +12,12 @@ class UrlSearchParamsStub extends Service {
 
 class PanelStub extends Service {
     opened = [];
+    current = null;
+    async open(extension) {
+        this.opened.push(extension.id);
+        this.current = extension;
+        return extension;
+    }
     reloads = 0;
     async openById(id) {
         this.opened.push(id);
@@ -48,7 +54,6 @@ module('Unit | Service | extension-purchase', function (hooks) {
     setupTest(hooks);
 
     hooks.beforeEach(function () {
-        this.owner.register('service:modals-manager', ModalsManagerStub);
         this.owner.register('service:notifications', NotificationsStub);
         this.owner.register('service:current-user', CurrentUserStub);
         this.owner.register('service:fetch', StubFetchService);
@@ -61,7 +66,6 @@ module('Unit | Service | extension-purchase', function (hooks) {
         this.redirects = [];
         this.service.redirect = (url) => this.redirects.push(url);
         this.fetch = this.owner.lookup('service:fetch');
-        this.modals = this.owner.lookup('service:modals-manager');
         this.params = this.owner.lookup('service:url-search-params').params;
         window.sessionStorage.removeItem(HANDOFF_STORAGE_KEY);
     });
@@ -118,14 +122,13 @@ module('Unit | Service | extension-purchase', function (hooks) {
 
         assert.strictEqual(status, 'completed');
         assert.strictEqual(this.fetch.calls.filter((call) => call.path === 'purchases/chk_3tampcinhk').length, 3);
-        assert.strictEqual(this.modals.current.component, 'modals/extension-purchase-status');
-        assert.strictEqual(this.modals.options.phase, 'success');
-        assert.strictEqual(this.modals.options.receiptUrl, 'https://pay.stripe.com/receipts/payment/bridge_test');
-        assert.strictEqual(this.modals.options.amount, 3190, 'the amount paid, tax included');
-        assert.true(this.modals.options.extension.is_purchased, 'the panel extension is reloaded');
+        assert.strictEqual(this.service.checkout.phase, 'success');
+        assert.strictEqual(this.service.checkout.receiptUrl, 'https://pay.stripe.com/receipts/payment/bridge_test');
+        assert.strictEqual(this.service.checkout.amount, 3190, 'the amount paid, tax included');
+        assert.true(this.service.checkout.extension.is_purchased, 'the panel extension is reloaded');
         assert.strictEqual(this.owner.lookup('service:registry-context').countLoads, 1, 'the sidebar counts refresh');
-        assert.strictEqual(this.modals.options.organizationName, 'Registry Demo Buyer', 'the licence belongs to the registry organization');
-        assert.strictEqual(this.modals.options.companyName, undefined, 'not the console company');
+        assert.strictEqual(this.service.checkout.organizationName, 'Registry Demo Buyer', 'the licence belongs to the registry organization');
+        assert.strictEqual(this.service.checkout.companyName, undefined, 'not the console company');
     });
 
     test('the hand-off falls back to session storage when Stripe drops it', async function (assert) {
@@ -144,9 +147,8 @@ module('Unit | Service | extension-purchase', function (hooks) {
         this.fetch.responses['purchases/chk_2'] = { status: 'failed', service_status: 'expired' };
 
         assert.strictEqual(await this.service.resume(), 'failed');
-        assert.strictEqual(this.modals.options.phase, 'failed');
-        assert.strictEqual(this.modals.options.serviceStatus, 'expired');
-        assert.strictEqual(this.modals.options.acceptButtonText, 'Try again');
+        assert.strictEqual(this.service.checkout.phase, 'failed');
+        assert.strictEqual(this.service.checkout.serviceStatus, 'expired');
     });
 
     test('a cancelled checkout says so without polling', async function (assert) {
@@ -156,7 +158,7 @@ module('Unit | Service | extension-purchase', function (hooks) {
         this.params.cancelled = '1';
 
         assert.strictEqual(await this.service.resume(), 'cancelled');
-        assert.strictEqual(this.modals.options.phase, 'cancelled');
+        assert.strictEqual(this.service.checkout.phase, 'cancelled');
         assert.strictEqual(this.fetch.calls.length, 0);
     });
 
@@ -166,12 +168,45 @@ module('Unit | Service | extension-purchase', function (hooks) {
         this.fetch.responses['purchases/chk_3'] = { status: 'pending', service_status: 'open' };
 
         assert.strictEqual(await this.service.resume(), 'pending');
-        assert.strictEqual(this.modals.options.phase, 'processing');
+        assert.strictEqual(this.service.checkout.phase, 'processing');
+    });
+
+    test('Buy opens the checkout over the extension at Choose a plan; Try again goes back to it and Install now installs', async function (assert) {
+        const installs = [];
+        this.owner.lookup('service:install-jobs').start = (action, extension) => installs.push([action, extension.id]);
+        const extension = { id: 'ext_1', public_id: 'ext_1', name: 'Acme Route Planner' };
+
+        await this.service.startCheckout(extension);
+        assert.deepEqual(this.owner.lookup('service:extension-panel').opened, ['ext_1'], 'the extension sheet opens under it');
+        assert.strictEqual(this.service.checkout.phase, 'choose');
+
+        await this.service.startCheckout(extension);
+        assert.strictEqual(this.owner.lookup('service:extension-panel').opened.length, 1, 'an open sheet is not opened again');
+
+        this.service.checkout = { extension, phase: 'failed' };
+        this.service.retryCheckout();
+        assert.strictEqual(this.service.checkout.phase, 'choose');
+
+        this.fetch.responses['purchases/checkout'] = { url: 'https://checkout.stripe.test/c/1', handoff: 'chk_1' };
+        await this.service.continueCheckout();
+        assert.deepEqual(this.redirects, ['https://checkout.stripe.test/c/1']);
+
+        this.service.checkout = { extension, phase: 'success' };
+        this.service.installPurchased();
+        assert.deepEqual(installs, [['install', 'ext_1']]);
+        assert.strictEqual(this.service.checkout, null);
+
+        this.service.checkout = { extension, phase: 'choose' };
+        this.service.lastError = { message: 'x' };
+        this.service.closeCheckout();
+        assert.strictEqual(this.service.checkout, null);
+        assert.strictEqual(this.service.lastError, null);
+        assert.strictEqual(await this.service.startCheckout(null), null);
     });
 
     test('nothing to resume without a return marker', async function (assert) {
         assert.strictEqual(await this.service.resume(), null);
-        assert.strictEqual(this.modals.current, null);
+        assert.strictEqual(this.service.checkout, null);
     });
 
     test('the cutover freeze refuses a checkout with its message and calls nothing', async function (assert) {

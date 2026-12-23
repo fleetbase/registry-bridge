@@ -1,0 +1,26 @@
+{{#if this.extension}}
+    <Sheet
+        @title={{this.extension.name}}
+        @width={{820}}
+        @resizable={{true}}
+        @minWidth={{560}}
+        @maxWidth={{960}}
+        @onClose={{this.close}}
+        @onOpenAsTab={{this.openPage}}
+        @opensBeside={{this.opensBeside}}
+        @stackIndex={{0}}
+        @stackSize={{this.stackSize}}
+        class="rb-extension-sheet"
+        data-test-extension-sheet={{this.extension.slug}}
+    >
+        <:header as |sheet|>
+            <Registry::ExtensionHeader @extension={{this.extension}} @titleId={{sheet.titleId}} />
+        </:header>
+        <:body>
+            <Registry::ExtensionDetail @extension={{this.extension}} />
+        </:body>
+    </Sheet>
+{{/if}}
+{{#if this.checkout}}
+    <Registry::CheckoutSheet @stackIndex={{if this.extension 1 0}} @stackSize={{this.stackSize}} />
+{{/if}}

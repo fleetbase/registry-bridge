@@ -1,214 +1,188 @@
-<ContentPanel @title={{t "registry-bridge.admin.config.service.title"}} @open={{true}} @wrapperClass="bordered-classic">
-    <InputGroup
-        @name={{t "registry-bridge.admin.config.service.url"}}
-        @value={{this.serviceUrl}}
-        @placeholder="https://registry.fleetbase.io"
-        @helpText={{t "registry-bridge.admin.config.service.url-help"}}
-        disabled={{this.isBusy}}
-        data-test-service-url
-    />
-    <InputGroup @name={{t "registry-bridge.admin.config.registration.title"}} @helpText={{t "registry-bridge.admin.config.registration.help"}} as |id|>
-        {{#if this.isRegistered}}
-            <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3 text-sm" data-test-registration-status>
-                <div class="flex items-center space-x-2 font-semibold text-green-700 dark:text-green-300">
-                    <FaIcon @icon="circle-check" />
-                    <span>{{t "registry-bridge.admin.config.registration.registered"}}</span>
-                </div>
-                <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-gray-700 dark:text-gray-300">
-                    <dt class="font-medium">{{t "registry-bridge.admin.config.registration.instance"}}</dt>
-                    <dd class="truncate">{{n-a this.instance.name}} <span class="text-gray-500">{{this.instance.id}}</span></dd>
-                    <dt class="font-medium">{{t "registry-bridge.admin.config.registration.organization"}}</dt>
-                    <dd class="truncate">{{n-a this.instance.organization.name}}</dd>
-                    <dt class="font-medium">{{t "registry-bridge.admin.config.registration.token"}}</dt>
-                    <dd class="font-mono" data-test-token-hint>{{n-a this.instance.token_hint}}</dd>
-                    <dt class="font-medium">{{t "registry-bridge.admin.config.registration.registered-at"}}</dt>
-                    <dd>{{n-a this.instance.registered_at}}</dd>
-                    <dt class="font-medium">{{t "registry-bridge.admin.config.registration.owner"}}</dt>
-                    <dd data-test-owner-status>{{this.ownerStatusLabel}}</dd>
-                </dl>
-                {{#if this.needsOwner}}
-                    <div class="mt-3 space-y-1 rounded-md border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/20" data-test-owner-confirmation>
-                        <div class="text-xs text-gray-700 dark:text-gray-300">{{t "registry-bridge.admin.config.registration.owner-help"}}</div>
-                        <div class="text-xs text-gray-500 dark:text-gray-400">
-                            {{#if this.firstAdminEmail}}
-                                {{t "registry-bridge.admin.config.registration.owner-first-admin" email=this.firstAdminEmail}}
-                            {{else}}
-                                {{t "registry-bridge.admin.config.registration.owner-no-admin"}}
-                            {{/if}}
-                        </div>
-                        <div class="flex items-center space-x-2">
-                            <Input
-                                @type="email"
-                                @value={{this.ownerEmail}}
-                                class="min-w-0 flex-1 form-input"
-                                placeholder={{t "registry-bridge.admin.config.registration.owner-email"}}
-                                autocomplete="off"
-                                spellcheck="false"
-                                disabled={{this.isBusy}}
-                                data-test-owner-email
-                            />
-                            <Button
-                                @type="primary"
-                                @size="sm"
-                                @icon="envelope"
-                                @wrapperClass="flex-shrink-0 whitespace-nowrap"
-                                @text={{if this.ownerPending (t "registry-bridge.admin.config.registration.send-link-again") (t "registry-bridge.admin.config.registration.send-link")}}
-                                @onClick={{perform this.sendOwnerLink}}
-                                @disabled={{not this.canSendOwnerLink}}
-                                @isLoading={{this.sendOwnerLink.isRunning}}
-                            />
-                        </div>
-                    </div>
-                {{/if}}
-                {{#if this.isReregistering}}
-                    <div class="mt-3 space-y-1" data-test-reregister>
-                        <div class="text-xs text-gray-500 dark:text-gray-400">{{t "registry-bridge.admin.config.registration.register-again-help"}}</div>
-                        <div class="flex items-center space-x-2">
-                            <Input
-                                id={{id}}
-                                @type="text"
-                                @value={{this.registrationCode}}
-                                class="min-w-0 flex-1 form-input font-mono uppercase"
-                                placeholder="XXXX-XXXX-XXXX-XXXX"
-                                autocomplete="off"
-                                spellcheck="false"
-                                disabled={{this.isBusy}}
-                            />
-                            <Button
-                                @type="primary"
-                                @size="sm"
-                                @icon="rotate"
-                                @wrapperClass="flex-shrink-0 whitespace-nowrap"
-                                @text={{t "registry-bridge.admin.config.registration.register-again"}}
-                                @onClick={{perform this.registerInstance}}
-                                @disabled={{not this.canRegister}}
-                                @isLoading={{this.registerInstance.isRunning}}
-                            />
-                            <Button @size="sm" @wrapperClass="flex-shrink-0 whitespace-nowrap" @text={{t "registry-bridge.admin.config.registration.cancel"}} @onClick={{this.cancelReregister}} @disabled={{this.isBusy}} />
-                        </div>
-                    </div>
-                {{else}}
-                    <div class="mt-3 flex items-center space-x-2">
-                        <Button
-                            @size="sm"
-                            @icon="rotate"
-                            @text={{t "registry-bridge.admin.config.registration.register-again"}}
-                            @onClick={{this.startReregister}}
-                            @disabled={{this.isBusy}}
-                        />
-                        <Button
-                            @type="danger"
-                            @size="sm"
-                            @icon="link-slash"
-                            @text={{t "registry-bridge.admin.config.unregister.accept"}}
-                            @onClick={{this.confirmUnregister}}
-                            @disabled={{this.isBusy}}
-                        />
-                    </div>
-                {{/if}}
-            </div>
-        {{else}}
-            <div class="flex items-center space-x-2">
-                <Input
-                    id={{id}}
-                    @type="text"
-                    @value={{this.registrationCode}}
-                    class="min-w-0 flex-1 form-input font-mono uppercase"
-                    placeholder="XXXX-XXXX-XXXX-XXXX"
-                    autocomplete="off"
-                    spellcheck="false"
-                    disabled={{this.isBusy}}
-                />
-                <Button
-                    @type="primary"
-                    @size="sm"
-                    @icon="link"
-                    @wrapperClass="flex-shrink-0 whitespace-nowrap"
-                    @text={{t "registry-bridge.admin.config.registration.register"}}
-                    @onClick={{perform this.registerInstance}}
-                    @disabled={{not this.canRegister}}
-                    @isLoading={{this.registerInstance.isRunning}}
-                />
-            </div>
-            {{#unless this.serviceUrl}}
-                <div class="mt-1 text-xs text-gray-500">{{t "registry-bridge.admin.config.registration.url-first"}}</div>
-            {{/unless}}
-            {{#if this.registersItself}}
-                <div class="mt-3 space-y-2 rounded-md border border-gray-200 p-3 text-sm dark:border-gray-700" data-test-auto-register>
-                    <div class="text-xs text-gray-700 dark:text-gray-300">{{t "registry-bridge.admin.config.registration.auto-help"}}</div>
-                    {{#if this.autoRegister.paused}}
-                        <div class="text-xs text-gray-500 dark:text-gray-400">{{t "registry-bridge.admin.config.registration.auto-paused"}}</div>
-                    {{else if this.autoRegister.last_error}}
-                        <div class="text-xs text-red-700 dark:text-red-300" data-test-auto-register-error>{{t "registry-bridge.admin.config.registration.auto-error" error=this.autoRegister.last_error}}</div>
-                    {{/if}}
-                    <Button
-                        @size="sm"
-                        @icon="bolt"
-                        @text={{t "registry-bridge.admin.config.registration.auto-register"}}
-                        @onClick={{perform this.autoRegisterInstance}}
-                        @disabled={{this.isBusy}}
-                        @isLoading={{this.autoRegisterInstance.isRunning}}
-                    />
-                </div>
-            {{/if}}
-        {{/if}}
-    </InputGroup>
-</ContentPanel>
-{{#if this.testResult}}
-    <div
-        class="rounded-md border p-3 text-sm
-            {{if this.testResult.ok 'border-green-300 bg-green-50 dark:bg-green-900/20 dark:border-green-800' 'border-red-300 bg-red-50 dark:bg-red-900/20 dark:border-red-800'}}"
-        data-test-connection-result
-    >
-        <div class="flex items-center space-x-2 font-semibold {{if this.testResult.ok 'text-green-700 dark:text-green-300' 'text-red-700 dark:text-red-300'}}">
-            <FaIcon @icon={{if this.testResult.ok "circle-check" "circle-xmark"}} />
-            <span>{{if this.testResult.ok (t "registry-bridge.admin.config.result.connected") (t "registry-bridge.admin.config.result.failed")}}</span>
-        </div>
-        <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-gray-700 dark:text-gray-300">
-            <dt class="font-medium">{{t "registry-bridge.admin.config.result.host"}}</dt>
-            <dd class="truncate">{{n-a this.testResult.host}}</dd>
-            <dt class="font-medium">{{t "registry-bridge.admin.config.result.status"}}</dt>
-            <dd>{{n-a this.testResult.status}}</dd>
-            <dt class="font-medium">{{t "registry-bridge.admin.config.result.latency"}}</dt>
-            <dd>{{this.testResult.latency_ms}} ms</dd>
-            <dt class="font-medium">{{t "registry-bridge.admin.config.result.extensions"}}</dt>
-            <dd>{{n-a this.testResult.extension_count}}</dd>
-            {{#if this.testResult.instance}}
-                <dt class="font-medium">{{t "registry-bridge.admin.config.registration.token"}}</dt>
-                <dd data-test-instance-check>
-                    {{#if this.testResult.instance.ok}}
-                        {{t "registry-bridge.admin.config.result.token-accepted" name=(n-a this.testResult.instance.name) organization=(n-a this.testResult.instance.organization)}}
-                    {{else}}
-                        {{t "registry-bridge.admin.config.result.token-rejected"}}{{#if this.testResult.instance.error}}: {{this.testResult.instance.error}}{{/if}}
-                    {{/if}}
-                </dd>
-            {{/if}}
-        </dl>
-        {{#if this.testResult.error}}
-            <div class="mt-2 text-red-700 dark:text-red-300">{{this.testResult.error}}</div>
-        {{/if}}
-    </div>
-{{/if}}
-<EmberWormhole @to="next-view-section-subheader-actions">
-    <div class="flex items-center space-x-2">
+{{! E9a: the registry connection as settings rows (System admin › Extensions › Registry): the service with its test, this instance's registration, and the page's settings bar while the URL is changed. }}
+<Settings::Section @title={{t "registry-bridge.admin.config.service.title"}} class="registry-admin-config" data-test-registry-config>
+    <Settings::Row @label={{t "registry-bridge.admin.config.service.url"}} @sub={{t "registry-bridge.admin.config.service.url-sub"}} @for="registry-service-url">
+        <input
+            id="registry-service-url"
+            class="form-input registry-admin-config-url"
+            type="url"
+            value={{this.serviceUrl}}
+            placeholder="https://registry.fleetbase.io"
+            autocomplete="off"
+            spellcheck="false"
+            disabled={{this.getConfigValues.isRunning}}
+            {{on "input" this.setServiceUrl}}
+            data-test-service-url
+        />
         <Button
-            @type="default"
             @size="sm"
             @icon="plug"
             @text={{t "registry-bridge.admin.config.test"}}
             @onClick={{perform this.testConnection}}
             @disabled={{this.isBusy}}
             @isLoading={{this.testConnection.isRunning}}
+            data-test-registry-test
         />
-        <Button
-            @type="primary"
-            @size="sm"
-            @icon="save"
-            @text={{t "registry-bridge.admin.config.save"}}
-            @onClick={{perform this.saveConfigValues}}
-            @disabled={{this.isBusy}}
-            @isLoading={{this.saveConfigValues.isRunning}}
-        />
-    </div>
-</EmberWormhole>
-<Spacer @height="400px" />
+    </Settings::Row>
+    {{#if this.testResult}}
+        <div class="registry-admin-config-result" role="status" data-test-connection-result>
+            <span class="console-admin-pill {{if this.testResult.ok 'is-ok' 'is-crit'}}">
+                <span class="console-admin-pill-dot" aria-hidden="true"></span>
+                {{if this.testResult.ok (t "registry-bridge.admin.config.result.connected-short") (t "registry-bridge.admin.config.result.failed-short")}}
+            </span>
+            <span class="registry-admin-config-line" title={{this.testLine}}>{{this.testLine}}</span>
+        </div>
+    {{/if}}
+</Settings::Section>
+
+<Settings::Section @title={{t "registry-bridge.admin.config.registration.title"}} @tip={{t "registry-bridge.admin.config.registration.help"}} data-test-registration>
+    {{#if this.isRegistered}}
+        <Settings::Row
+            @label={{t "registry-bridge.admin.config.status"}}
+            @sub={{if this.registersItself (t "registry-bridge.admin.config.registration.self-registered") (t "registry-bridge.admin.config.registration.code-registered")}}
+        >
+            <span class="console-admin-pill is-ok" data-test-registration-status>
+                <span class="console-admin-pill-dot" aria-hidden="true"></span>
+                {{t "registry-bridge.admin.config.registration.registered"}}
+            </span>
+            <span class="registry-admin-config-value" title={{this.instance.id}}>{{n-a this.instance.name}} · <code>{{this.shortInstanceId}}</code></span>
+            {{#unless this.isReregistering}}
+                <Button @size="xs" @icon="rotate" @text={{t "registry-bridge.admin.config.registration.register-again"}} @onClick={{this.startReregister}} @disabled={{this.isBusy}} />
+                <button type="button" class="registry-admin-config-danger" disabled={{this.isBusy}} {{on "click" this.confirmUnregister}} data-test-unregister>{{t
+                        "registry-bridge.admin.config.unregister.accept"
+                    }}</button>
+            {{/unless}}
+        </Settings::Row>
+        {{#if this.isReregistering}}
+            <Settings::Row
+                @label={{t "registry-bridge.admin.config.registration.code"}}
+                @sub={{t "registry-bridge.admin.config.registration.register-again-help"}}
+                @indent={{true}}
+                @for="registry-code"
+                data-test-reregister
+            >
+                <input
+                    id="registry-code"
+                    class="form-input registry-admin-config-code"
+                    value={{this.registrationCode}}
+                    placeholder="XXXX-XXXX-XXXX-XXXX"
+                    autocomplete="off"
+                    spellcheck="false"
+                    disabled={{this.isBusy}}
+                    {{on "input" this.setRegistrationCode}}
+                />
+                <Button @size="sm" @text={{t "registry-bridge.admin.config.registration.cancel"}} @onClick={{this.cancelReregister}} @disabled={{this.isBusy}} />
+                <Button
+                    @type="primary"
+                    @size="sm"
+                    @icon="rotate"
+                    @text={{t "registry-bridge.admin.config.registration.register-again"}}
+                    @onClick={{perform this.registerInstance}}
+                    @disabled={{not this.canRegister}}
+                    @isLoading={{this.registerInstance.isRunning}}
+                />
+            </Settings::Row>
+        {{/if}}
+        <Settings::Row @label={{t "registry-bridge.admin.config.registration.organization"}} @sub={{t "registry-bridge.admin.config.registration.organization-sub"}}>
+            <span class="registry-admin-config-value">{{n-a this.instance.organization.name}}</span>
+        </Settings::Row>
+        <Settings::Row @label={{t "registry-bridge.admin.config.registration.token"}} @sub={{t "registry-bridge.admin.config.registration.token-sub"}}>
+            <code class="registry-admin-config-value" data-test-token-hint>{{n-a this.instance.token_hint}}</code>
+            {{#if this.instance.registered_at}}
+                <span class="registry-admin-config-muted">{{t "registry-bridge.admin.config.registration.since" date=this.registeredOn}}</span>
+            {{/if}}
+        </Settings::Row>
+        <Settings::Row
+            @label={{t "registry-bridge.admin.config.registration.owner"}}
+            @sub={{t "registry-bridge.admin.config.registration.owner-sub"}}
+            @for="registry-owner-email"
+            data-test-owner-status
+        >
+            <span class="console-admin-pill {{if this.needsOwner (if this.ownerPending 'is-warn' 'is-neutral') 'is-ok'}}">
+                <span class="console-admin-pill-dot" aria-hidden="true"></span>
+                {{this.ownerStatusLabel}}
+            </span>
+            {{#if this.needsOwner}}
+                <input
+                    id="registry-owner-email"
+                    class="form-input registry-admin-config-email"
+                    type="email"
+                    value={{this.ownerEmail}}
+                    placeholder={{if
+                        this.firstAdminEmail
+                        (t "registry-bridge.admin.config.registration.owner-first-admin-short" email=this.firstAdminEmail)
+                        (t "registry-bridge.admin.config.registration.owner-email")
+                    }}
+                    title={{t "registry-bridge.admin.config.registration.owner-help"}}
+                    autocomplete="off"
+                    spellcheck="false"
+                    disabled={{this.isBusy}}
+                    {{on "input" this.setOwnerEmail}}
+                    data-test-owner-email
+                />
+                <Button
+                    @size="sm"
+                    @icon="envelope"
+                    @text={{if this.ownerPending (t "registry-bridge.admin.config.registration.send-link-again") (t "registry-bridge.admin.config.registration.send-link")}}
+                    @onClick={{perform this.sendOwnerLink}}
+                    @disabled={{not this.canSendOwnerLink}}
+                    @isLoading={{this.sendOwnerLink.isRunning}}
+                    data-test-owner-send
+                />
+            {{/if}}
+        </Settings::Row>
+    {{else}}
+        <Settings::Row
+            @label={{t "registry-bridge.admin.config.status"}}
+            @sub={{if this.registersItself (t "registry-bridge.admin.config.registration.auto-help-short") (t "registry-bridge.admin.config.registration.not-registered-sub")}}
+        >
+            <span class="console-admin-pill is-neutral" data-test-registration-status>
+                <span class="console-admin-pill-dot" aria-hidden="true"></span>
+                {{t "registry-bridge.admin.config.registration.not-registered"}}
+            </span>
+            {{#if this.registersItself}}
+                <Button
+                    @size="sm"
+                    @icon="bolt"
+                    @text={{t "registry-bridge.admin.config.registration.auto-register"}}
+                    @onClick={{perform this.autoRegisterInstance}}
+                    @disabled={{this.isBusy}}
+                    @isLoading={{this.autoRegisterInstance.isRunning}}
+                />
+            {{/if}}
+        </Settings::Row>
+        {{#if this.registersItself}}
+            {{#if this.autoRegister.paused}}
+                <div class="registry-admin-config-note">{{t "registry-bridge.admin.config.registration.auto-paused"}}</div>
+            {{else if this.autoRegister.last_error}}
+                <div class="registry-admin-config-note is-critical" data-test-auto-register-error>{{t
+                        "registry-bridge.admin.config.registration.auto-error"
+                        error=this.autoRegister.last_error
+                    }}</div>
+            {{/if}}
+        {{/if}}
+        <Settings::Row @label={{t "registry-bridge.admin.config.registration.code"}} @sub={{t "registry-bridge.admin.config.registration.code-sub"}} @for="registry-code">
+            <input
+                id="registry-code"
+                class="form-input registry-admin-config-code"
+                value={{this.registrationCode}}
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                autocomplete="off"
+                spellcheck="false"
+                disabled={{this.isBusy}}
+                {{on "input" this.setRegistrationCode}}
+            />
+            <Button
+                @type="primary"
+                @size="sm"
+                @icon="link"
+                @text={{t "registry-bridge.admin.config.registration.register"}}
+                @onClick={{perform this.registerInstance}}
+                @disabled={{not this.canRegister}}
+                @isLoading={{this.registerInstance.isRunning}}
+                title={{unless this.serviceUrl (t "registry-bridge.admin.config.registration.url-first")}}
+            />
+        </Settings::Row>
+    {{/if}}
+</Settings::Section>
+
+<Settings::Draft @changes={{this.changes}} @onSave={{perform this.saveConfigValues}} @onDiscard={{this.discard}} data-test-registry-draft />
