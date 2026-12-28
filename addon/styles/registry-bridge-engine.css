@@ -4031,3 +4031,24 @@ code.registry-admin-config-value {
 .registry-admin-config-note.is-critical {
     color: var(--fb-critical);
 }
+
+/* On a phone the rail lies over the shelves (as the 760px rules above have it outside a window). */
+@media (width <= 760px) {
+    .fb-window-body .rb-category-page {
+        flex-flow: column nowrap;
+    }
+
+    .fb-window-body .rb-rail {
+        flex: none;
+        gap: 8px;
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--fb-border);
+    }
+
+    .fb-window-body .rb-category-main {
+        flex: 1 1 0;
+        min-height: 0;
+        padding: 12px 12px 32px;
+    }
+}
